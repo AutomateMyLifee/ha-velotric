@@ -343,7 +343,7 @@ class VelotricOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_POLL_INTERVAL,
                     default=self.config_entry.options.get(
-                        CONF_POLL_INTERVAL, 120
+                        CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL
                     ),
                 ): vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
                 vol.Optional(

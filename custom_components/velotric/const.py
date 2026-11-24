@@ -18,7 +18,7 @@ CONF_BATTERY_DATA_SOURCE = "battery_data_source"
 CONF_CHARGE_CURRENT_A = "charge_current_a"
 
 # Defaults
-DEFAULT_POLL_INTERVAL = 120  # 2 minutes
+DEFAULT_POLL_INTERVAL = 60  # 1 minute
 DEFAULT_VOLTAGE_SCALING = 1.0
 DEFAULT_CURVE_PRESET = "velotric_default"
 DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
@@ -230,7 +230,7 @@ CONF_OFFLINE_TIMEOUT = "offline_timeout"
 CONF_BATTERY_DATA_SOURCE = "battery_data_source"
 
 # Defaults
-DEFAULT_POLL_INTERVAL = 120  # 2 minutes
+DEFAULT_POLL_INTERVAL = 60  # 1 minute
 DEFAULT_VOLTAGE_SCALING = 1.0
 DEFAULT_CURVE_PRESET = "velotric_default"
 DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
