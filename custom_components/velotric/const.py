@@ -70,11 +70,30 @@ AUTH_FRAMES_BASE = [
 ]
 
 def build_auth_frame_time_set(hour: int, minute: int) -> bytes:
-    """Build auth frame 2 (0x14) with specified hour/minute."""
-    # Base: CA 85 14 07 F7 1A 0A 18 HH MM 32 5D 0C
-    # Index: 0  1  2  3  4  5  6  7  8  9  10 11 12
-    payload = bytearray([0xCA, 0x85, 0x14, 0x07, 0xF7, 0x1A, 0x0A, 0x18, hour, minute, 0x32, 0x5D, 0x0C])
-    return bytes(payload)
+    """Build auth frame 2 (0x14) with specified hour/minute.
+    
+    Frame format: CA 85 14 07 F7 1A 0A 1A HH MM XX YY 0C
+    Index:         0  1  2  3  4  5  6  7  8  9  10 11 12
+    
+    Captured frames show byte 7 = 0x1A (not 0x18).
+    Byte 10 (XX) and checksum (YY) vary per frame in captures.
+    Using standard 2's complement checksum of cmd+seq+payload.
+    """
+    # Payload bytes (indices 4-10): F7 1A 0A 1A HH MM XX
+    # Use 0x32 for XX (matches frame 0 in captures)
+    payload_bytes = bytearray([0xF7, 0x1A, 0x0A, 0x1A, hour & 0xFF, minute & 0xFF, 0x32])
+    
+    # Calculate checksum: 2's complement of sum(cmd + seq + payload)
+    # cmd=0x14, seq=0x07
+    checksum_sum = 0x14 + 0x07 + sum(payload_bytes)
+    checksum = (-checksum_sum) & 0xFF
+    
+    # Build full frame: header + cmd + seq + payload + checksum + terminator
+    frame = bytearray([0xCA, 0x85, 0x14, 0x07])
+    frame.extend(payload_bytes)
+    frame.append(checksum)
+    frame.append(0x0C)
+    return bytes(frame)
 
 
 # Complete auth frames with default time (12:00) for fallback use
