@@ -16,6 +16,7 @@ CONF_CURVE_PRESET = "curve_preset"
 CONF_OFFLINE_TIMEOUT = "offline_timeout"
 CONF_BATTERY_DATA_SOURCE = "battery_data_source"
 CONF_CHARGE_CURRENT_A = "charge_current_a"
+CONF_SET_TIME = "set_time"
 
 # Defaults
 DEFAULT_POLL_INTERVAL = 60  # 1 minute
@@ -24,6 +25,7 @@ DEFAULT_CURVE_PRESET = "velotric_default"
 DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
 DEFAULT_BATTERY_DATA_SOURCE = "curve"
 DEFAULT_CHARGE_CURRENT_A = 1.8
+DEFAULT_SET_TIME = False  # Opt-in: set bike time from HA on connection
 SERVICE_UUID = "000018e6-0000-1000-8000-00805f9b34fb"
 WRITE_UUID = "000039f5-0000-1000-8000-00805f9b34fb"
 NOTIFY_UUID = "000039f6-0000-1000-8000-00805f9b34fb"

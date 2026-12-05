@@ -16,6 +16,7 @@ from .const import (
     CONF_POLL_INTERVAL, CONF_VOLTAGE_SCALING,
     CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT,
+    CONF_SET_TIME, DEFAULT_SET_TIME,
     AUTH_FRAMES_BASE, QUERY_FRAMES, build_auth_frame_time_set,
 )
 from .ble_client import (
@@ -189,12 +190,22 @@ class VelotricCoordinator(DataUpdateCoordinator):
             if custom_auth:
                 auth_frames = [bytes.fromhex(f) for f in custom_auth]
             else:
-                # Build auth frames with current HA time for frame 2 (0x14 time set)
+                # Build auth frames - only set time if option enabled
                 from datetime import datetime
                 now = datetime.now()
+                # Check if user wants to sync time from HA
+                set_time = self.entry.options.get(CONF_SET_TIME, DEFAULT_SET_TIME)
+                if set_time:
+                    # Frame 2 (0x14) contains bike time setting at bytes 8-9 (hour, minute)
+                    frame_2 = build_auth_frame_time_set(now.hour, now.minute)
+                    _LOGGER.debug("Setting bike time from HA: %02d:%02d", now.hour, now.minute)
+                else:
+                    # Use default time (12:00) to avoid resetting bike clock
+                    frame_2 = build_auth_frame_time_set(12, 0)
+                    _LOGGER.debug("Not setting bike time (option disabled), using default 12:00")
                 auth_frames = [
                     AUTH_FRAMES_BASE[0],  # Frame 1: challenge
-                    build_auth_frame_time_set(now.hour, now.minute),  # Frame 2: config with current time
+                    frame_2,
                     AUTH_FRAMES_BASE[1],  # Frame 3: config
                     AUTH_FRAMES_BASE[2],  # Frame 4: config
                 ]
