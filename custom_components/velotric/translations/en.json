@@ -28,6 +28,7 @@
           "idle_curve": "Custom Idle Curve (JSON)",
           "offline_timeout": "Offline Timeout (seconds)",
           "charge_current_a": "Charge Current (Amps)",
+          "set_time": "Set bike clock to Home Assistant time",
           "calibrate": "Calibrate at Current SOC"
         }
       },
