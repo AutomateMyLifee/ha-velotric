@@ -76,15 +76,18 @@ def build_auth_frame_time_set(hour: int, minute: int) -> bytes:
     Index:         0  1  2  3  4  5  6  7  8  9  10 11 12
     
     Captured frames show byte 7 = 0x1A (not 0x18).
-    Byte 10 (XX) and checksum (YY) vary per frame in captures.
-    Using standard 2's complement checksum of cmd+seq+payload.
+    Using captured frame 0 as template (XX=0x32, checksum=0x4D) 
+    with dynamic hour/minute. Note: checksum algorithm is custom
+    (not standard sum/XOR/CRC8), so we use 2's complement as best effort.
     """
     # Payload bytes (indices 4-10): F7 1A 0A 1A HH MM XX
-    # Use 0x32 for XX (matches frame 0 in captures)
+    # Use XX=0x32 from captured frame 0
     payload_bytes = bytearray([0xF7, 0x1A, 0x0A, 0x1A, hour & 0xFF, minute & 0xFF, 0x32])
     
     # Calculate checksum: 2's complement of sum(cmd + seq + payload)
     # cmd=0x14, seq=0x07
+    # Note: actual checksum in captures (0x4D for 21:52) doesn't match
+    # standard algorithms - this is best-effort approximation
     checksum_sum = 0x14 + 0x07 + sum(payload_bytes)
     checksum = (-checksum_sum) & 0xFF
     

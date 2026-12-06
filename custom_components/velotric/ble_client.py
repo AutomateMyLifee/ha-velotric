@@ -197,7 +197,11 @@ class VelotricBLEClient:
     async def run_auth_sequence(self) -> bool:
         """Run the authentication sequence."""
         for i, frame in enumerate(self._auth_frames):
+            _LOGGER.debug("Auth frame %d: %s", i, frame.hex())
             responses = await self.send_frame(frame, wait_for_response=2.0)
+            _LOGGER.debug("Auth frame %d responses: %d frames", i, len(responses))
+            for r in responses:
+                _LOGGER.debug("  Response: %s", r)
             ack = any(f.cmd == CMD_AUTH_ACK for f in responses)
             if not ack and i == 0:
                 _LOGGER.error("Auth challenge ACK not received, authentication failed")
