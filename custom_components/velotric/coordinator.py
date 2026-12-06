@@ -254,6 +254,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
     
     async def _async_update_data(self) -> Dict[str, Any]:
         """Fetch data from the bike. Returns stale data on failure to keep entities available."""
+        import time
+        poll_start = time.time()
+        _LOGGER.debug("Poll started (interval: %ds)", self.update_interval.total_seconds() if self.update_interval else 0)
+        
         # Attempt connection if not connected
         if not self._connected:
             # Try connection with timeout
@@ -321,15 +325,17 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # Successful update - record timestamp
             import time
             self._last_successful_update = time.time()
+            _LOGGER.debug("Poll completed in %.1fs", time.time() - poll_start)
 
         except UpdateFailed:
             # Query returned no data - bike may be sleeping, just retry next poll
             _LOGGER.debug("No data response, will retry next poll")
             return self._build_state()
         except Exception as e:
-            _LOGGER.warning("Update failed: %s", e)
+            _LOGGER.warning("Update failed after %.1fs: %s", time.time() - poll_start, e)
             return self._build_state()
 
+        _LOGGER.debug("Poll completed in %.1fs", time.time() - poll_start)
         return self._build_state()
 
     def _process_subcommand_frames(self, frames: List[Any], sub_cmd: str):
