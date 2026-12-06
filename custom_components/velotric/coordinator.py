@@ -17,7 +17,7 @@ from .const import (
     CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT,
     CONF_SET_TIME, DEFAULT_SET_TIME,
-    AUTH_FRAMES_BASE, QUERY_FRAMES, build_auth_frame_time_set,
+    AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set,
 )
 from .ble_client import (
     VelotricBLEClient, VelotricFrame,
@@ -205,9 +205,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     _LOGGER.debug("Not setting bike time (option disabled), using default 12:00 (frame: %s)", frame_2.hex())
                 auth_frames = [
                     AUTH_FRAMES_BASE[0],  # Frame 1: challenge
-                    frame_2,
-                    AUTH_FRAMES_BASE[1],  # Frame 3: config
-                    AUTH_FRAMES_BASE[2],  # Frame 4: config
+                    frame_2,              # Frame 2: config with time
+                    AUTH_FRAMES_BASE[1],  # Frame 3: config 2
+                    AUTH_FRAMES_BASE[2],  # Frame 4: config C
+                    AUTH_FRAMES_BASE[3],  # Frame 5: config 3 (0x19)
                 ]
 
             if custom_query:
@@ -226,9 +227,15 @@ class VelotricCoordinator(DataUpdateCoordinator):
 
             self._connected = True
 
-            # Run auth sequence
+            # Run auth sequence (base frames: challenge, time, config2, configC, config3)
             if not await self.ble_client.run_auth_sequence():
                 return False
+
+            # Send extra auth frames (0x5C, 0x5D, 0x7C, 0x7D) after base auth
+            for frame in AUTH_FRAMES_EXTRA:
+                responses = await self.ble_client.send_frame(frame, wait_for_response=1.0)
+                _LOGGER.debug("Extra auth frame 0x%02X responses: %d", frame[2], len(responses))
+                await asyncio.sleep(0.2)
 
             # Initial data fetch
             await self._fetch_all_data()

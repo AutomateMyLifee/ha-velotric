@@ -63,10 +63,19 @@ DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
 # Frame 2 (0x14) contains bike time setting at bytes 4-5 (hour, minute).
 # Built dynamically in coordinator with current HA time to avoid resetting bike clock.
 AUTH_FRAMES_BASE = [
-    bytes.fromhex("CA 85 10 09 05 D9 05 05 20 4E 05 00 9B 85 0C"),
+    bytes.fromhex("CA 85 10 09 05 D9 05 05 20 4E 05 00 9B 85 0C"),  # Frame 1: challenge
     # Frame 2 (0x14) will be built dynamically with current time
-    bytes.fromhex("CA 85 18 00 A8 0C"),
-    bytes.fromhex("CA 85 82 00 32 0C"),
+    bytes.fromhex("CA 85 18 00 A8 0C"),  # Frame 3: config 2
+    bytes.fromhex("CA 85 82 00 32 0C"),  # Frame 4: config C
+    bytes.fromhex("CA 85 19 02 02 06 AF 0C"),  # Frame 5: config 3 (0x19 with payload 0x0206)
+]
+
+# Additional auth frames (sent after initial auth based on Android captures)
+AUTH_FRAMES_EXTRA = [
+    bytes.fromhex("CA 85 5C 01 00 5D 0C"),  # 0x5C config D
+    bytes.fromhex("CA 85 5D 4C 01 48 57 44 50 2D 44 54 2D 52 30 31 2D 31 2D 56 30 30 36 02 53 57 4D 43 2D 4C 43 2D 52 30 31 2D 31 2D 56 30 30 31 03 53 57 42 4C 2D 46 4D 2D 52 30 31 2D 30 2D 56 30 30 36 06 53 57 42 45 2D 44 54 2D 43 30 31 2D 31 2D 56 30 31 30 07 53 57 55 49 2D 44 54 2D 52 30 31 2D 31 2D 56 30 31 31 08 53 57 46 4D 2D 4C 5A 2D 58 58 58 2D 30 2D 56 31 37 33 AD 0C"),  # 0x5D config E (firmware request)
+    bytes.fromhex("CA 85 7C 00 CC 0C"),  # 0x7C heartbeat
+    bytes.fromhex("CA 85 7D 00 CD 0C"),  # 0x7D heartbeat
 ]
 
 def build_auth_frame_time_set(hour: int, minute: int) -> bytes:
