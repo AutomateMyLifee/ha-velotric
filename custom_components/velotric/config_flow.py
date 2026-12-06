@@ -333,13 +333,23 @@ class VelotricOptionsFlow(OptionsFlow):
 
     def _build_schema(self) -> vol.Schema:
         """Build the options schema with current values pre-populated."""
-        # Get current curve values, serialize to JSON if they exist
+        # Get current curve values
         charging_curve = self.config_entry.options.get(CONF_CHARGING_CURVE)
         idle_curve = self.config_entry.options.get(CONF_IDLE_CURVE)
 
-        # Serialize curves to JSON for the text fields
-        charging_json = json.dumps(charging_curve, indent=2) if charging_curve else ""
-        idle_json = json.dumps(idle_curve, indent=2) if idle_curve else ""
+        # Curves are stored as JSON strings in options (from text field input)
+        # Only json.dumps if it's a Python list; if already a string, use as-is
+        def curve_to_json(curve):
+            if curve is None:
+                return ""
+            if isinstance(curve, str):
+                # Already a JSON string from user input - use as-is
+                return curve
+            # It's a Python list - serialize to JSON
+            return json.dumps(curve, indent=2)
+
+        charging_json = curve_to_json(charging_curve)
+        idle_json = curve_to_json(idle_curve)
 
         return vol.Schema(
             {
