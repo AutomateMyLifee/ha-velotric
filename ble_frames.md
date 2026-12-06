@@ -63,24 +63,45 @@ These frames are sent from the Android app (via BLE GATT writes) to configure th
 
 | CMD | Name | Count | Payload (first occurrence) | Description |
 |-----|------|-------|----------------------------|-------------|
-| 0x14 | CONFIG_1 | 3 | `f7 1a 0a 18 0b 38 32 5d` | First config frame with data |
+| 0x14 | CONFIG_1 | 3 | `f7 1a 0a 1a 15 34 32 4d` | Time-set frame (hour/min + checksum) |
 | 0x18 | CONFIG_2 | 3 | (empty) | Second config frame |
 | 0x19 | CONFIG_3 | 3 | `02 06` | Third config frame with settings |
 | 0x5C | CONFIG_D | 3 | (empty) | Config frame D |
 | 0x5D | CONFIG_E | 3 | `01 48 57 44 50 2d 44 54 2d 52 30 31 2d 31 2d 56 30 30 36 02 48 57 4d 43 2d 4c 43 2d 52 30 31 2d 31 2d 56 30 30 31 ...` | Firmware version strings |
 | 0x82 | CONFIG_C | 3 | (empty) | Config frame C |
 
-**CONFIG_1 (0x14)** - Configuration frame with data:
+**CONFIG_1 (0x14)** - Time-set frame with bike clock configuration:
 
 ```
-CA 85 14 <seq> f7 1a 0a 18 0b 38 32 5d 0C
+CA 85 14 <seq> f7 1a 0a 1A HH MM 32 <checksum> 0C
 ```
 
-**CONFIG_3 (0x19)** - Configuration frame with speed/settings:
+| Byte | Index | Value | Description |
+|------|-------|-------|-------------|
+| 0-1 | - | `CA 85` | Frame header |
+| 2 | - | `14` | Command: CONFIG_1 |
+| 3 | - | `07` | Sequence |
+| 4 | 0 | `F7` | Fixed |
+| 5 | 1 | `1A` | Fixed |
+| 6 | 2 | `0A` | Fixed |
+| 7 | 3 | **`1A`** | **Fixed (was 0x18 in early code - incorrect)** |
+| 8 | 4 | `HH` | **Hour (0-23)** |
+| 9 | 5 | `MM` | **Minute (0-59)** |
+| 10 | 6 | `32` | Fixed byte |
+| 11 | 7 | `YY` | Checksum (2's complement of sum(cmd+seq+payload)) |
+| 12 | - | `0C` | Frame terminator |
 
+**Checksum calculation:**
+```python
+# cmd=0x14, seq=0x07, payload=[F7,1A,0A,1A,HH,MM,32]
+checksum_sum = 0x14 + 0x07 + sum(payload)
+checksum = (-checksum_sum) & 0xFF  # 2's complement
 ```
-CA 85 19 <seq> 02 06 0C
-```
+
+**Captured examples:**
+- `CA 85 14 07 F7 1A 0A 1A 15 34 32 4D 0C` — 21:52
+- `CA 85 14 07 F7 1A 0A 1A 16 03 2F 64 0C` — 22:03
+- `CA 85 14 07 F7 1A 0A 1A 16 05 17 5A 0C` — 22:05
 
 **CONFIG_E (0x5D)** - Contains firmware version strings:
 
@@ -210,6 +231,8 @@ CA 85 76 <seq> 00 00 01 01 00 00 00 d6 02 2c 01 8b 19 da 00 00 50 4c 00 b4 00 00
    - Pack voltage = sum of all 10 cells ≈ 40.8V
 
 5. **Riding frames carry trip meter** - The ride frame (0x71) carries the trip meter at bytes 8-9 (big-endian meters). This is incremental per frame, not cumulative.
+
+6. **Time-set frame (0x14) has byte 7 = 0x1A, not 0x18** - Early code incorrectly used 0x18 at byte 7, causing the bike to ignore the time-set command. All three captured 0x14 frames show byte 7 = `1A`. This is now fixed in the integration.
 
 ---
 

@@ -530,6 +530,18 @@ class VelotricCoordinator(DataUpdateCoordinator):
         riding = self._last_riding_data
         firmware = self._firmware_data
 
+        # Build firmware versions dict from raw strings
+        firmware_versions = {}
+        if firmware:
+            fw_strings = firmware.get('firmware_strings', [])
+            for f in fw_strings:
+                for prefix, label in [('SWDP', 'display'), ('SWMC', 'motor'), ('SWBL', 'bms'),
+                                      ('SWBE', 'bluetooth'), ('SWUI', 'ui'), ('SWFM', 'manager')]:
+                    if prefix in f:
+                        version = f.split('V')[-1] if 'V' in f else 'unknown'
+                        firmware_versions[label] = f"V{version}"
+                        break
+
         # Build state from available data (progressive updates as data arrives)
         state = {
             "battery_reported": battery.get('soc_percent_reported', 0) if battery else 0,
@@ -543,7 +555,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "cable_connected": charge.get('cable_connected', False) if charge else False,
             "is_charging": charge.get('is_charging', False) if charge else False,
             "trip_distance_km": riding.get('trip_distance_km', 0) if riding else 0,
-            "firmware": firmware.get('firmware_strings', {}) if firmware else {},
+            "firmware": firmware_versions,
             "cell_voltages_scaled": [],
             "pack_voltage_scaled": 0,
             "delta_voltage_scaled": 0,
