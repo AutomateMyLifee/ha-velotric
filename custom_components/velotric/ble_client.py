@@ -118,8 +118,8 @@ class VelotricBLEClient:
                 BleakClientWithServiceCache,
                 device,
                 self.mac,
-                timeout=30.0,
-                use_services_cache=True,
+                timeout=10.0,
+                use_services_cache=False,
             )
 
             # Find our characteristics
