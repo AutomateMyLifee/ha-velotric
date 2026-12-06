@@ -265,53 +265,22 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 return self._build_state_from_last()
 
         try:
-            # Query all 4 sub-commands in parallel for maximum speed
-            # Each sub-cmd is a separate query but run concurrently
-            # Process each response as it arrives (not waiting for all 4),
-            # so entities update incrementally as data arrives
             ble = self.ble_client
             if ble is None:
                 _LOGGER.warning("BLEClient is None, skipping data fetch")
                 return self._build_state()
 
-            # Create tasks for all 4 sub-commands (run in parallel)
-            battery_task = asyncio.create_task(self.ble_client.query("battery"))
-            riding_task = asyncio.create_task(self.ble_client.query("riding"))
-            charge_task = asyncio.create_task(self.ble_client.query("charge"))
-            detail_task = asyncio.create_task(self.ble_client.query("battery_detail"))
+            # Send queries sequentially to avoid response queue mixing
+            # The bike responds to each query with a specific sub-cmd in the 0x73 response
+            # Parallel queries share the same notification queue and responses get interleaved
+            for sub_cmd_key in ["battery", "riding", "charge", "battery_detail"]:
+                frames = await self.ble_client.query(sub_cmd_key)
+                self._process_subcommand_frames(frames, sub_cmd_key)
+                # Update entities incrementally as each query completes
+                self.async_set_updated_data(self._build_state())
+                await asyncio.sleep(0.2)  # Small delay between queries
 
-            # Map sub-command keys to tasks
-            pending = {
-                "battery": battery_task,
-                "riding": riding_task,
-                "charge": charge_task,
-                "battery_detail": detail_task,
-            }
-
-            # Process each sub-command as it completes
-            while pending:
-                done, pending_tasks = await asyncio.wait(
-                    pending.values(), return_when=asyncio.FIRST_COMPLETED
-                )
-                for task in done:
-                    # Find which sub-command this task corresponds to
-                    sub_cmd = None
-                    for key, t in pending.items():
-                        if t == task:
-                            sub_cmd = key
-                            break
-                    if sub_cmd is None:
-                        continue
-                    frames = task.result()
-                    self._process_subcommand_frames(frames, sub_cmd)
-                    # Update entities with the latest state as each sub-command completes
-                    # This allows entities to update incrementally rather than all at once
-                    self.async_set_updated_data(self._build_state())
-                    del pending[sub_cmd]
-                # Keep only remaining tasks in pending
-                pending = {k: v for k, v in pending.items() if v in pending_tasks}
-
-            # Process battery frames (already done in _process_subcommand_frames)
+            # Firmware: query on first connection AFTER being offline for a while
             # Process charge frames (already done in _process_subcommand_frames)
             # Process riding frames (already done in _process_subcommand_frames)
             # Process battery detail frames (already done in _process_subcommand_frames)
