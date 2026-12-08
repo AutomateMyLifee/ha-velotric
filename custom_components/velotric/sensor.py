@@ -154,16 +154,16 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         data = self.coordinator.data
         if data is None:
             return "mdi:battery-unknown"
-        
+
         is_charging = _safe_get(data, "is_charging", False)
         battery_level = self.native_value
-        
+
         if battery_level is None:
             return "mdi:battery-unknown"
-        
+
         if is_charging:
             return "mdi:battery-charging"
-        
+
         # Battery level icons (10% increments)
         if battery_level <= 5:
             return "mdi:battery-outline"
@@ -231,7 +231,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         self._attr_state_class = SensorStateClass.MEASUREMENT
 
         # Diagnostic sensors
-        if sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage"):
+        if sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_velocity"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
         # Set units
@@ -342,16 +342,11 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return attrs
 
         if self._sensor_key == "battery_estimated":
-            attrs["reported_soc"] = _safe_get(data, "battery_reported", 0)
-            attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage", 0))
             cell_voltages = _safe_get(data, "cell_voltages_scaled", [])
             attrs["cell_voltages"] = [_round_3dp(v) for v in cell_voltages]
             # Individual cell voltages as separate attributes
             for i, v in enumerate(cell_voltages):
                 attrs[f"cell_{i+1}_voltage"] = _round_3dp(v)
-            attrs["is_charging"] = _safe_get(data, "is_charging", False)
-            attrs["cable_connected"] = _safe_get(data, "cable_connected", False)
-            attrs["charge_current_raw"] = _safe_get(data, "charge_current_raw", 0)
 
         elif self._sensor_key == "pack_voltage":
             cell_voltages = _safe_get(data, "cell_voltages_scaled", [])
@@ -359,15 +354,11 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             # Individual cell voltages as separate attributes
             for i, v in enumerate(cell_voltages):
                 attrs[f"cell_{i+1}_voltage"] = _round_3dp(v)
-            attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage_scaled", 0))
+            attrs["avg_cell_velocity"] = _round_3dp(_safe_get(data, "avg_cell_voltage_scaled", 0))
             attrs["delta_voltage"] = _round_2dp(_safe_get(data, "delta_voltage_scaled", 0) * 1000)
 
         elif self._sensor_key == "battery_reported":
-            attrs["estimated_soc"] = self.coordinator._estimate_soc(
-                _safe_get(data, "avg_cell_voltage", 0),
-                _safe_get(data, "is_charging", False)
-            )
-            attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage", 0))
+            return attrs
 
         return attrs
 
@@ -405,9 +396,11 @@ class VelotricChargingBinarySensor(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> Dict[str, Any]:
+        """Return extra attributes for charging binary sensor."""
+        attrs = {}
         data = self.coordinator.data
         if data is None:
-            return {}
+            return attrs
         return {
             "cable_connected": _safe_get(data, "cable_connected", False),
             "charge_current_raw": _safe_get(data, "charge_current_raw", 0),
@@ -493,5 +486,3 @@ class VelotricFirmwareSensor(CoordinatorEntity, SensorEntity):
             return {}
         firmware = _safe_get(data, "firmware", {})
         return {"all_firmware": firmware}
-
-
