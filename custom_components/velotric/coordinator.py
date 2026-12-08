@@ -333,6 +333,14 @@ class VelotricCoordinator(DataUpdateCoordinator):
             return self._build_state()
         except Exception as e:
             _LOGGER.warning("Update failed after %.1fs: %s", time.time() - poll_start, e)
+            # Mark as disconnected so next poll attempts reconnection
+            self._connected = False
+            if self.ble_client:
+                try:
+                    await self.ble_client.disconnect()
+                except Exception:
+                    pass
+                self.ble_client = None
             return self._build_state()
 
         _LOGGER.debug("Poll completed in %.1fs", time.time() - poll_start)
@@ -553,21 +561,29 @@ class VelotricCoordinator(DataUpdateCoordinator):
         # Process battery data if available
         if battery:
             cell_voltages = battery.get('cell_voltages', [])
-            valid_cell_voltages = [v for v in cell_voltages if v > 0]
+            # Validate: cell voltage must be > 2V (2000mV) and < 5V (5000mV)
+            valid_cell_voltages = [v for v in cell_voltages if 2000.0 <= v <= 5000.0]
             if valid_cell_voltages:
-                scaled_pack_v = battery.get('pack_voltage', 0) * self.voltage_scaling
-                scaled_cell_v = [round(v * self.voltage_scaling, 3) for v in valid_cell_voltages]
-                delta_v = max(valid_cell_voltages) - min(valid_cell_voltages)
-                delta_v_scaled = delta_v * self.voltage_scaling
-                state["cell_voltages"] = cell_voltages
-                state["cell_voltages_scaled"] = scaled_cell_v
-                state["pack_voltage_scaled"] = scaled_pack_v
-                state["delta_voltage_scaled"] = delta_v_scaled
-                state["delta_voltage"] = delta_v
-                state["avg_cell_voltage"] = battery.get('avg_cell_voltage', 0)
-                avg_cell_v = battery.get('avg_cell_voltage', 0)
-                is_charging = charge.get('is_charging', False) if charge else False
-                state["battery_estimated"] = self._estimate_soc(avg_cell_v, is_charging)
+                # Also check avg cell voltage and pack voltage bounds
+                avg_cell_v = sum(valid_cell_voltages) / len(valid_cell_voltages) / 1000.0
+                pack_voltage = sum(valid_cell_voltages) / 1000.0
+                if 2.0 <= avg_cell_v <= 5.0 and 20.0 <= pack_voltage <= 50.0:
+                    scaled_pack_v = pack_voltage * self.voltage_scaling
+                    scaled_cell_v = [round(v * self.voltage_scaling / 1000.0, 3) for v in valid_cell_voltages]
+                    delta_v = max(valid_cell_voltages) - min(valid_cell_voltages)
+                    delta_v_scaled = delta_v * self.voltage_scaling / 1000.0
+                    state["cell_voltages"] = cell_voltages
+                    state["cell_voltages_scaled"] = scaled_cell_v
+                    state["pack_voltage_scaled"] = scaled_pack_v
+                    state["delta_voltage_scaled"] = delta_v_scaled
+                    state["delta_voltage"] = delta_v
+                    state["avg_cell_voltage"] = avg_cell_v
+                    is_charging = charge.get('is_charging', False) if charge else False
+                    state["battery_estimated"] = self._estimate_soc(avg_cell_v, is_charging)
+                else:
+                    _LOGGER.warning("Invalid cell voltage bounds: avg=%.3fV, pack=%.1fV - ignoring", avg_cell_v, pack_voltage)
+            else:
+                _LOGGER.warning("No valid cell voltages (all outside 2-5V range) - ignoring")
 
         return state
     
