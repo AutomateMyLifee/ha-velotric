@@ -358,7 +358,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         self._raw_battery_frame = frame.payload.hex().upper()
                         found = True
             if not found:
-                _LOGGER.warning("No battery response frame (cmd 0x73), retrying next poll")
+                _LOGGER.info("No battery response frame (cmd 0x73), retrying next poll")
         elif sub_cmd == "charge":
             found = False
             for frame in frames:
@@ -369,7 +369,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         self._raw_charge_frame = frame.payload.hex().upper()
                         found = True
             if not found:
-                _LOGGER.warning("No charge status response frame (cmd 0x73), retrying next poll")
+                _LOGGER.info("No charge status response frame (cmd 0x73), retrying next poll")
         elif sub_cmd == "riding":
             found = False
             for frame in frames:
@@ -380,7 +380,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         self._raw_riding_frame = frame.payload.hex().upper()
                         found = True
             if not found:
-                _LOGGER.warning("No riding response frame (cmd 0x73), retrying next poll")
+                _LOGGER.info("No riding response frame (cmd 0x73), retrying next poll")
         elif sub_cmd == "battery_detail":
             found = False
             for frame in frames:
@@ -391,7 +391,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         self._raw_battery_detail_frame = frame.payload.hex().upper()
                         found = True
             if not found:
-                _LOGGER.warning("No battery detail response frame (cmd 0x73), retrying next poll")
+                _LOGGER.info("No battery detail response frame (cmd 0x73), retrying next poll")
 
     
     async def _fetch_all_data(self):
@@ -581,9 +581,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     is_charging = charge.get('is_charging', False) if charge else False
                     state["battery_estimated"] = self._estimate_soc(avg_cell_v, is_charging)
                 else:
-                    _LOGGER.warning("Invalid cell voltage bounds: avg=%.3fV, pack=%.1fV - ignoring", avg_cell_v, pack_voltage)
+                    _LOGGER.info("Invalid cell voltage bounds: avg=%.3fV, pack=%.1fV - ignoring", avg_cell_v, pack_voltage)
             else:
-                _LOGGER.warning("No valid cell voltages (all outside 2-5V range) - ignoring")
+                _LOGGER.info("No valid cell voltages (all outside 2-5V range) - ignoring")
 
         return state
     
