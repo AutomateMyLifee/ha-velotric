@@ -208,13 +208,6 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
             attrs["reported_soc"] = _safe_get(data, "battery_reported", 0)
 
         attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage", 0))
-        cell_voltages = _safe_get(data, "cell_voltages_scaled", [])
-        attrs["cell_voltages"] = [_round_3dp(v) for v in cell_voltages]
-        for i, v in enumerate(cell_voltages):
-            attrs[f"cell_{i+1}_voltage"] = _round_3dp(v)
-        attrs["is_charging"] = _safe_get(data, "is_charging", False)
-        attrs["cable_connected"] = _safe_get(data, "cable_connected", False)
-        attrs["charge_current_raw"] = _safe_get(data, "charge_current_raw", 0)
         return attrs
 
 
