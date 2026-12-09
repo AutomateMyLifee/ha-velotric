@@ -615,12 +615,12 @@ class VelotricCoordinator(DataUpdateCoordinator):
         # Process battery data if available
         if battery:
             cell_voltages = battery.get('cell_voltages', [])
-            # Validate: cell voltage must be > 2V (2000mV) and < 5V (5000mV)
-            valid_cell_voltages = [v for v in cell_voltages if 2000.0 <= v <= 5000.0]
+            # Validate: cell voltage must be > 2V and < 5V (values are in V, already divided by 1000)
+            valid_cell_voltages = [v for v in cell_voltages if 2.0 <= v <= 5.0]
             if valid_cell_voltages:
                 # Also check avg cell voltage and pack voltage bounds
-                avg_cell_v = sum(valid_cell_voltages) / len(valid_cell_voltages) / 1000.0
-                pack_voltage = sum(valid_cell_voltages) / 1000.0
+                avg_cell_v = sum(valid_cell_voltages) / len(valid_cell_voltages)
+                pack_voltage = sum(valid_cell_voltages)
                 if 2.0 <= avg_cell_v <= 5.0 and 20.0 <= pack_voltage <= 50.0:
                     scaled_pack_v = pack_voltage * self.voltage_scaling
                     scaled_cell_v = [round(v * self.voltage_scaling / 1000.0, 3) for v in valid_cell_voltages]

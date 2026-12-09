@@ -347,7 +347,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             # Individual cell voltages as separate attributes
             for i, v in enumerate(cell_voltages):
                 attrs[f"cell_{i+1}_voltage"] = _round_3dp(v)
-            attrs["avg_cell_velocity"] = _round_3dp(_safe_get(data, "avg_cell_voltage_scaled", 0))
+            attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage_scaled", 0))
             attrs["delta_voltage"] = _round_2dp(_safe_get(data, "delta_voltage_scaled", 0) * 1000)
 
         elif self._sensor_key == "battery_reported":
