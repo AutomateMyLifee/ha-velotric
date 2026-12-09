@@ -25,6 +25,17 @@ from .ble_client import (
     estimate_soc_from_voltage,
 )
 
+# Import bluetooth callback
+try:
+    from homeassistant.components.bluetooth import (
+        async_register_callback,
+        BluetoothServiceInfoBleak,
+    )
+    BLUETOOTH_AVAILABLE = True
+except ImportError:
+    BLUETOOTH_AVAILABLE = False
+    BluetoothServiceInfoBleak = None
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -69,6 +80,49 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._charging_curve: List[List[float]] = []
         self._idle_curve: List[List[float]] = {}
         self._update_curves()
+        # Bluetooth detection callback
+        self._ble_callback_unsub = None
+
+    async def async_register_ble_callback(self):
+        """Register Bluetooth callback to detect bike advertisements."""
+        if not BLUETOOTH_AVAILABLE:
+            _LOGGER.debug("Bluetooth module not available, skipping BLE callback registration")
+            return
+        
+        def _ble_callback(service_info: BluetoothServiceInfoBleak, change):
+            """Handle Bluetooth advertisement detection."""
+            # Check if this is our bike's MAC address
+            if service_info.device.address.upper() == self.mac.upper():
+                _LOGGER.info("Velotric bike %s detected via Bluetooth advertisement (RSSI: %d)", 
+                            self.mac, service_info.rssi)
+                # Trigger immediate update if not connected
+                if not self._connected:
+                    _LOGGER.info("Bike detected, scheduling immediate connection attempt")
+                    # Use call_soon_threadsafe to schedule the connection
+                    self.hass.loop.call_soon_threadsafe(
+                        lambda: self.hass.async_create_task(self._async_attempt_connection())
+                    )
+
+        self._ble_callback_unsub = async_register_callback(
+            self.hass,
+            _ble_callback,
+            {"address": self.mac.upper()},
+            "VelotricCoordinator"
+        )
+        _LOGGER.debug("Registered Bluetooth callback for %s", self.mac)
+
+    async def _async_attempt_connection(self):
+        """Attempt to connect to the bike."""
+        try:
+            if self._connected:
+                return
+            _LOGGER.debug("Attempting connection to bike %s", self.mac)
+            connected = await self._async_setup()
+            if connected:
+                _LOGGER.info("Successfully reconnected to bike %s", self.mac)
+                await self.async_request_refresh()
+        except Exception as e:
+            _LOGGER.debug("Connection attempt failed for %s: %s", self.mac, e)
 
     def _update_curves(self):
         """Update curves from config entry options."""
@@ -616,6 +670,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
     
     async def async_shutdown(self):
         """Clean up on shutdown."""
+        if self._ble_callback_unsub:
+            self._ble_callback_unsub()
+            self._ble_callback_unsub = None
         if self.ble_client:
             await self.ble_client.disconnect()
             self._connected = False

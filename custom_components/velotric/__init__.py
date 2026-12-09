@@ -28,6 +28,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     
     await hass.config_entries.async_forward_entry_setups(entry, ["sensor"])
     
+    # Register Bluetooth callback for automatic reconnection when bike is detected
+    await coordinator.async_register_ble_callback()
+    
     # Register services
     async def handle_force_update(call: ServiceCall):
         """Force an immediate update."""
