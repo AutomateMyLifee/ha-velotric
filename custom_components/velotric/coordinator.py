@@ -153,6 +153,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if self._last_successful_update is None:
             return False
         import time
+        # Consider offline if no successful update within timeout OR if not connected
+        if not self._connected:
+            return False
         return (time.time() - self._last_successful_update) < self.offline_timeout
 
     @property
@@ -338,12 +341,29 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # Send queries sequentially to avoid response queue mixing
             # The bike responds to each query with a specific sub-cmd in the 0x73 response
             # Parallel queries share the same notification queue and responses get interleaved
+            query_failed = False
             for sub_cmd_key in ["battery", "riding", "charge", "battery_detail"]:
                 frames = await self.ble_client.query(sub_cmd_key)
+                # Check if we got valid responses
+                if not frames or not any(f.cmd == 0x73 for f in frames):
+                    _LOGGER.warning("No valid response for %s query", sub_cmd_key)
+                    query_failed = True
+                    break
                 self._process_subcommand_frames(frames, sub_cmd_key)
                 # Update entities incrementally as each query completes
                 self.async_set_updated_data(self._build_state())
                 await asyncio.sleep(0.2)  # Small delay between queries
+
+            if query_failed:
+                _LOGGER.warning("Query failed, marking bike as disconnected")
+                self._connected = False
+                if self.ble_client:
+                    try:
+                        await self.ble_client.disconnect()
+                    except Exception:
+                        pass
+                    self.ble_client = None
+                return self._build_state()
 
             # Firmware: query on first connection AFTER being offline for a while
             # Process charge frames (already done in _process_subcommand_frames)

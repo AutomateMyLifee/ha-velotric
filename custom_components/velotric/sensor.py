@@ -223,8 +223,11 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         self._attr_device_class = SENSOR_TYPES[sensor_key].get("device_class")
         self._attr_state_class = SensorStateClass.MEASUREMENT
 
-        # Diagnostic sensors
-        if sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_velocity"):
+        # Diagnostic sensors - set entity_category from SENSOR_TYPES if defined
+        sensor_type = SENSOR_TYPES.get(sensor_key, {})
+        if sensor_type.get("entity_category") == "diagnostic":
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
         # Set units
@@ -286,7 +289,11 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "pack_voltage":
             return _round_1dp(_safe_get(data, "pack_voltage_scaled", 0))
         elif key == "avg_cell_voltage":
-            return _round_3dp(_safe_get(data, "avg_cell_voltage", 0))
+            # Filter out invalid readings (< 2V or 0)
+            avg_cell_v = _safe_get(data, "avg_cell_voltage", 0)
+            if avg_cell_v < 2.0:
+                return None
+            return _round_3dp(avg_cell_v)
         elif key == "delta_voltage":
             # Return in mV (value from coordinator is in V, convert to mV)
             val = _safe_get(data, "delta_voltage_scaled", 0)

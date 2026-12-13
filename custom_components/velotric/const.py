@@ -201,6 +201,7 @@ SENSOR_TYPES = {
         "unit": "V",
         "icon": "mdi:flash",
         "device_class": "voltage",
+        "entity_category": "diagnostic",
     },
     "delta_voltage": {
         "name": "Cell Voltage Delta",
