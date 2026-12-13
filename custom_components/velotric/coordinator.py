@@ -643,7 +643,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 pack_voltage = sum(valid_cell_voltages)
                 if 2.0 <= avg_cell_v <= 5.0 and 20.0 <= pack_voltage <= 50.0:
                     scaled_pack_v = pack_voltage * self.voltage_scaling
-                    scaled_cell_v = [round(v * self.voltage_scaling / 1000.0, 3) for v in valid_cell_voltages]
+                    scaled_cell_v = [round(v * self.voltage_scaling, 3) for v in valid_cell_voltages]
                     delta_v = max(valid_cell_voltages) - min(valid_cell_voltages)
                     delta_v_scaled = delta_v * self.voltage_scaling / 1000.0
                     state["cell_voltages"] = cell_voltages
