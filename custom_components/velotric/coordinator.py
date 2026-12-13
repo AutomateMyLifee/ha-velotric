@@ -645,13 +645,14 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     scaled_pack_v = pack_voltage * self.voltage_scaling
                     scaled_cell_v = [round(v * self.voltage_scaling, 3) for v in valid_cell_voltages]
                     delta_v = max(valid_cell_voltages) - min(valid_cell_voltages)
-                    delta_v_scaled = delta_v * self.voltage_scaling / 1000.0
+                    delta_v_scaled = delta_v * self.voltage_scaling
                     state["cell_voltages"] = cell_voltages
                     state["cell_voltages_scaled"] = scaled_cell_v
                     state["pack_voltage_scaled"] = scaled_pack_v
                     state["delta_voltage_scaled"] = delta_v_scaled
                     state["delta_voltage"] = delta_v
                     state["avg_cell_voltage"] = avg_cell_v
+                    state["avg_cell_voltage_scaled"] = avg_cell_v * self.voltage_scaling
                     is_charging = charge.get('is_charging', False) if charge else False
                     state["battery_estimated"] = self._estimate_soc(avg_cell_v, is_charging)
                 else:
