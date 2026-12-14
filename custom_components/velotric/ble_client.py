@@ -41,29 +41,53 @@ class VelotricFrame:
 
     @classmethod
     def parse(cls, data: bytes) -> List['VelotricFrame']:
-        """Parse one or more frames from notification data."""
+        """Parse one or more frames from notification data.
+
+        In bike->phone frames the seq byte is the payload length, so the
+        total frame length is seq + 6. Frames are validated by terminator
+        and checksum (XOR of cmd+seq+payload, XOR 0xB0); a scan fallback
+        handles any frame that does not fit the length rule. This avoids
+        truncating at 0x0C bytes that occur inside payloads.
+        """
         frames = []
         i = 0
-        while i < len(data):
-            if i + 1 >= len(data):
-                break
-            if data[i] == 0xCA and data[i + 1] == 0x85:
-                j = i + 2
-                while j < len(data) and data[j] != 0x0C:
-                    j += 1
-                if j < len(data) and data[j] == 0x0C:
-                    frame_data = data[i:j+1]
-                    if len(frame_data) >= 5:
-                        cmd = frame_data[2]
-                        seq = frame_data[3]
-                        checksum = frame_data[-2]
-                        payload = frame_data[4:-2]
-                        frames.append(cls(cmd, seq, payload, checksum))
-                    i = j + 1
-                else:
-                    break
-            else:
+        n = len(data)
+        while i + 3 < n:
+            if data[i] != 0xCA or data[i + 1] != 0x85:
                 i += 1
+                continue
+            cmd = data[i + 2]
+            seq = data[i + 3]
+            end = i + seq + 6
+            frame = None
+            if end <= n and data[end - 1] == 0x0C:
+                payload = data[i + 4:i + 4 + seq]
+                checksum = data[i + 4 + seq]
+                x = 0xB0 ^ cmd ^ seq
+                for b in payload:
+                    x ^= b
+                if x == checksum:
+                    frame = cls(cmd, seq, payload, checksum)
+            if frame is None:
+                # Fallback: scan for a terminator followed by next header/end
+                j = i + 4
+                while j < n:
+                    if data[j] == 0x0C and (j + 1 == n or data[j + 1] == 0xCA):
+                        payload = data[i + 4:j - 1]
+                        checksum = data[j - 1] if j - 1 >= i + 4 else 0
+                        x = 0xB0 ^ cmd ^ seq
+                        for b in payload:
+                            x ^= b
+                        if x == checksum:
+                            frame = cls(cmd, seq, payload, checksum)
+                            end = j + 1
+                        break
+                    j += 1
+            if frame is None:
+                i += 1
+                continue
+            frames.append(frame)
+            i = end
         return frames
 
     def to_bytes(self) -> bytes:
@@ -110,7 +134,7 @@ class VelotricBLEClient:
                 self.hass, self.mac, connectable=True
             )
             if device is None:
-                _LOGGER.warning("Device %s not found in HA Bluetooth cache, will retry connection", self.mac)
+                _LOGGER.debug("Device %s not found in HA Bluetooth cache, will retry connection", self.mac)
                 return False
 
             # Establish connection with retry logic
@@ -134,7 +158,7 @@ class VelotricBLEClient:
                         self.cccd_char = char
 
             if not self.write_char or not self.notify_char:
-                _LOGGER.error("Required characteristics not found")
+                _LOGGER.info("Required characteristics not found")
                 await self.disconnect()
                 return False
 
@@ -148,7 +172,7 @@ class VelotricBLEClient:
             return True
 
         except Exception as e:
-            _LOGGER.warning("Connection failed: %s", e)
+            _LOGGER.info("Connection failed: %s", e)
             await self.disconnect()
             return False
 
@@ -167,14 +191,22 @@ class VelotricBLEClient:
     async def send_frame(self, frame_bytes: bytes, wait_for_response: float = 2.0) -> List[VelotricFrame]:
         """Send a frame and collect responses."""
         if not self._connected or not self.client or not self.client.is_connected:
-            _LOGGER.warning("Not connected, skipping frame send")
+            _LOGGER.debug("Not connected, skipping frame send")
             return []
+
+        # Discard stale responses from previous polls/connections so a late
+        # frame cannot masquerade as a response to this query.
+        while not self._response_queue.empty():
+            try:
+                self._response_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
 
         _LOGGER.debug("WRITE: %s", frame_bytes.hex())
         try:
             await self.client.write_gatt_char(self.write_char, frame_bytes, response=True)
         except Exception as e:
-            _LOGGER.error("Write failed: %s", e)
+            _LOGGER.info("Write failed: %s", e)
             self._connected = False
             return []
 
@@ -204,7 +236,7 @@ class VelotricBLEClient:
                 _LOGGER.debug("  Response: %s", r)
             ack = any(f.cmd == CMD_AUTH_ACK for f in responses)
             if not ack and i == 0:
-                _LOGGER.error("Auth challenge ACK not received, authentication failed")
+                _LOGGER.warning("Auth challenge ACK not received, authentication failed")
                 return False
             if not ack and i > 0:
                 _LOGGER.warning("Auth frame %d ACK not received, continuing", i)
@@ -227,6 +259,14 @@ class VelotricBLEClient:
                 pass
             await self.client.disconnect()
             self._connected = False
+        self._connected = False
+        # Drop queued responses from this connection so they cannot be
+        # mistaken for responses on the next connection/poll.
+        while not self._response_queue.empty():
+            try:
+                self._response_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
 
 
 # Voltage curves (fallback defaults, overridden by coordinator options)
@@ -277,8 +317,8 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
     elif sub_cmd == 0x02:  # Battery main info
         result['type'] = 'battery_main'
         if len(data) >= 14:
-            result['soc_percent_reported'] = data[10]
-            result['soc_percent_reported_alt'] = data[9]
+            result['soc_percent_reported'] = data[9]
+            result['soc_percent_reported_alt'] = data[10]
 
             if len(data) >= 33:
                 cell_mv = []

@@ -1,6 +1,6 @@
 """Constants for Velotric E-Bike integration."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 
 DOMAIN = "velotric"
@@ -72,47 +72,55 @@ AUTH_FRAMES_BASE = [
 
 # Additional auth frames (sent after initial auth based on Android captures)
 AUTH_FRAMES_EXTRA = [
-    bytes.fromhex("CA 85 5C 01 00 5D 0C"),  # 0x5C config D
-    bytes.fromhex("CA 85 5D 4C 01 48 57 44 50 2D 44 54 2D 52 30 31 2D 31 2D 56 30 30 36 02 53 57 4D 43 2D 4C 43 2D 52 30 31 2D 31 2D 56 30 30 31 03 53 57 42 4C 2D 46 4D 2D 52 30 31 2D 30 2D 56 30 30 36 06 53 57 42 45 2D 44 54 2D 43 30 31 2D 31 2D 56 30 31 30 07 53 57 55 49 2D 44 54 2D 52 30 31 2D 31 2D 56 30 31 31 08 53 57 46 4D 2D 4C 5A 2D 58 58 58 2D 30 2D 56 31 37 33 AD 0C"),  # 0x5D config E (firmware request)
-    bytes.fromhex("CA 85 7C 00 CC 0C"),  # 0x7C heartbeat
-    bytes.fromhex("CA 85 7D 00 CD 0C"),  # 0x7D heartbeat
+    bytes.fromhex("CA 85 5C 01 00 ED 0C"),  # 0x5C HW firmware query
 ]
 
-def build_auth_frame_time_set(hour: int, minute: int) -> bytes:
-    """Build auth frame 2 (0x14) with specified hour/minute.
-    
-    Frame format: CA 85 14 07 F7 1A 0A 1A HH MM XX YY 0C
-    Index:         0  1  2  3  4  5  6  7  8  9  10 11 12
-    
-    Captured frames show:
-    - Byte 7 = 0x1A (not 0x18)
-    - Byte 10 (XX) varies: 0x32, 0x2F, 0x17
-    - Byte 11 (checksum) varies: 0x4D, 0x64, 0x5A
-    - Checksum algorithm is custom (not standard sum/XOR/CRC8)
-    
-    Using captured frame 0 as template (21:52 -> XX=0x32, checksum=0x4D)
-    with current hour/minute substituted.
+def frame_checksum(cmd: int, seq: int, payload: bytes) -> int:
+    """Frame checksum: XOR of cmd, seq and payload, XORed with 0xB0.
+
+    Verified against 1765/1766 frames in captures/btsnoop_hci_full.log.
     """
-    # Payload bytes (indices 4-10): F7 1A 0A 1A HH MM XX
-    # Use XX=0x32 from captured frame 0
-    payload_bytes = bytearray([0xF7, 0x1A, 0x0A, 0x1A, hour & 0xFF, minute & 0xFF, 0x32])
-    
-    # Use checksum from captured frame 0 (0x4D) as best-effort approximation
-    # Note: actual checksum algorithm is custom and doesn't match standard algorithms
-    checksum = 0x4D
-    
-    # Build full frame: header + cmd + seq + payload + checksum + terminator
-    frame = bytearray([0xCA, 0x85, 0x14, 0x07])
-    frame.extend(payload_bytes)
-    frame.append(checksum)
+    result = 0xB0 ^ cmd ^ seq
+    for b in payload:
+        result ^= b
+    return result
+
+
+def build_frame(cmd: int, payload: bytes) -> bytes:
+    """Build a complete frame. The seq byte is the payload length."""
+    seq = len(payload) & 0xFF
+    frame = bytearray([0xCA, 0x85, cmd, seq])
+    frame.extend(payload)
+    frame.append(frame_checksum(cmd, seq, payload))
     frame.append(0x0C)
     return bytes(frame)
+
+
+def build_auth_frame_time_set(when: datetime) -> bytes:
+    """Build auth frame 2 (0x14) setting the bike RTC from a datetime.
+
+    Payload: F7, day, month, year%100, hour, minute, second.
+    Decoded from captures/btsnoop_hci_full.log: one frame per connection,
+    sent right after auth; capture-relative timing matches the encoded
+    wall-clock times to <0.5s. The first byte 0xF7 is constant in the
+    captures (meaning still unknown).
+    """
+    payload = bytes([
+        0xF7,
+        when.day & 0xFF,
+        when.month & 0xFF,
+        (when.year % 100) & 0xFF,
+        when.hour & 0xFF,
+        when.minute & 0xFF,
+        when.second & 0xFF,
+    ])
+    return build_frame(CMD_CONFIG_1, payload)
 
 
 # Complete auth frames with default time (12:00) for fallback use
 AUTH_FRAMES = [
     AUTH_FRAMES_BASE[0],  # Frame 1: challenge
-    build_auth_frame_time_set(12, 0),  # Frame 2: config with default time
+    build_auth_frame_time_set(datetime(2026, 1, 1, 12, 0, 0)),  # Frame 2: default time
     AUTH_FRAMES_BASE[1],  # Frame 3: config
     AUTH_FRAMES_BASE[2],  # Frame 4: config
 ]

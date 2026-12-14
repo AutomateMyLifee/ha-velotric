@@ -207,7 +207,6 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         else:
             attrs["reported_soc"] = _safe_get(data, "battery_reported", 0)
 
-        attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage", 0))
         return attrs
 
 
@@ -287,17 +286,23 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "battery_reported":
             return _safe_get(data, "battery_reported", 0)
         elif key == "pack_voltage":
-            return _round_1dp(_safe_get(data, "pack_voltage_scaled", 0))
+            pack_v = _safe_get(data, "pack_voltage_scaled", 0)
+            if pack_v is None or not (20.0 <= pack_v <= 50.0):
+                return None
+            return _round_1dp(pack_v)
         elif key == "avg_cell_voltage":
-            # Filter out invalid readings (< 2V or 0)
+            # Filter out invalid readings (< 2V, > 5V, or 0)
             avg_cell_v = _safe_get(data, "avg_cell_voltage", 0)
-            if avg_cell_v < 2.0:
+            if avg_cell_v < 2.0 or avg_cell_v > 5.0:
                 return None
             return _round_3dp(avg_cell_v)
         elif key == "delta_voltage":
-            # Return in mV (value from coordinator is in V, convert to mV)
-            val = _safe_get(data, "delta_voltage_scaled", 0)
-            return _round_2dp(val * 1000) if val is not None else 0
+            # Return in mV (value from coordinator is in V, convert to mV).
+            # No valid cell data -> unavailable rather than a misleading 0.
+            if not _safe_get(data, "cell_voltages_scaled", []):
+                return None
+            val = _safe_get(data, "delta_voltage_scaled", 0) or 0
+            return _round_2dp(val * 1000)
         elif key == "charge_current_raw":
             return _safe_get(data, "charge_current_raw", 0)
         elif key == "trip_distance":
@@ -354,8 +359,11 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             # Individual cell voltages as separate attributes
             for i, v in enumerate(cell_voltages):
                 attrs[f"cell_{i+1}_voltage"] = _round_3dp(v)
-            attrs["avg_cell_voltage"] = _round_3dp(_safe_get(data, "avg_cell_voltage_scaled", 0))
-            attrs["delta_voltage"] = _round_2dp(_safe_get(data, "delta_voltage_scaled", 0) * 1000)
+            avg_cell_v = _safe_get(data, "avg_cell_voltage_scaled", 0)
+            if avg_cell_v is not None and 2.0 <= avg_cell_v <= 5.0:
+                attrs["avg_cell_voltage"] = _round_3dp(avg_cell_v)
+            if cell_voltages:
+                attrs["delta_voltage"] = _round_2dp(_safe_get(data, "delta_voltage_scaled", 0) * 1000)
 
         elif self._sensor_key == "battery_reported":
             return attrs
@@ -403,7 +411,6 @@ class VelotricChargingBinarySensor(CoordinatorEntity, BinarySensorEntity):
             return attrs
         return {
             "cable_connected": _safe_get(data, "cable_connected", False),
-            "charge_current_raw": _safe_get(data, "charge_current_raw", 0),
         }
 
 

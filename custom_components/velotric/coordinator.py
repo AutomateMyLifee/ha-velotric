@@ -30,11 +30,13 @@ try:
     from homeassistant.components.bluetooth import (
         async_register_callback,
         BluetoothServiceInfoBleak,
+        BluetoothScanningMode,
     )
     BLUETOOTH_AVAILABLE = True
 except ImportError:
     BLUETOOTH_AVAILABLE = False
     BluetoothServiceInfoBleak = None
+    BluetoothScanningMode = None
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,40 +91,32 @@ class VelotricCoordinator(DataUpdateCoordinator):
             _LOGGER.debug("Bluetooth module not available, skipping BLE callback registration")
             return
         
-        def _ble_callback(service_info: BluetoothServiceInfoBleak, change):
-            """Handle Bluetooth advertisement detection."""
-            # Check if this is our bike's MAC address
-            if service_info.device.address.upper() == self.mac.upper():
-                _LOGGER.info("Velotric bike %s detected via Bluetooth advertisement (RSSI: %d)", 
-                            self.mac, service_info.rssi)
-                # Trigger immediate update if not connected
-                if not self._connected:
-                    _LOGGER.info("Bike detected, scheduling immediate connection attempt")
-                    # Use call_soon_threadsafe to schedule the connection
-                    self.hass.loop.call_soon_threadsafe(
-                        lambda: self.hass.async_create_task(self._async_attempt_connection())
-                    )
+        def _ble_callback(service_info: BluetoothServiceInfoBleak, change_type):
+            """Handle Bluetooth advertisement detection.
+
+            When the bike advertises while we consider it offline, ask the
+            coordinator to refresh; the normal poll path performs the
+            connection/auth, and HA debounces refresh requests.
+            """
+            if service_info.device.address.upper() != self.mac.upper():
+                return
+            if self.is_online:
+                return
+            _LOGGER.debug(
+                "Velotric bike %s detected via Bluetooth advertisement (RSSI: %s)",
+                self.mac, service_info.rssi,
+            )
+            self.hass.loop.call_soon_threadsafe(
+                lambda: self.hass.async_create_task(self.async_request_refresh())
+            )
 
         self._ble_callback_unsub = async_register_callback(
             self.hass,
             _ble_callback,
-            {"address": self.mac.upper()},
-            "VelotricCoordinator"
+            {"address": self.mac.upper(), "connectable": True},
+            BluetoothScanningMode.ACTIVE,
         )
         _LOGGER.debug("Registered Bluetooth callback for %s", self.mac)
-
-    async def _async_attempt_connection(self):
-        """Attempt to connect to the bike."""
-        try:
-            if self._connected:
-                return
-            _LOGGER.debug("Attempting connection to bike %s", self.mac)
-            connected = await self._async_setup()
-            if connected:
-                _LOGGER.info("Successfully reconnected to bike %s", self.mac)
-                await self.async_request_refresh()
-        except Exception as e:
-            _LOGGER.debug("Connection attempt failed for %s: %s", self.mac, e)
 
     def _update_curves(self):
         """Update curves from config entry options."""
@@ -248,24 +242,23 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 auth_frames = [bytes.fromhex(f) for f in custom_auth]
             else:
                 # Build auth frames - only set time if option enabled
-                from datetime import datetime
-                now = datetime.now()
-                # Check if user wants to sync time from HA
+                from homeassistant.util import dt as dt_util
                 set_time = self.entry.options.get(CONF_SET_TIME, DEFAULT_SET_TIME)
+                auth_frames = [AUTH_FRAMES_BASE[0]]  # Frame 1: challenge
                 if set_time:
-                    # Frame 2 (0x14) contains bike time setting at bytes 8-9 (hour, minute)
-                    frame_2 = build_auth_frame_time_set(now.hour, now.minute)
-                    _LOGGER.debug("Setting bike time from HA: %02d:%02d (frame: %s)", now.hour, now.minute, frame_2.hex())
+                    now = dt_util.now().replace(tzinfo=None)
+                    frame_2 = build_auth_frame_time_set(now)
+                    _LOGGER.debug("Setting bike time from HA: %s (frame: %s)", now, frame_2.hex())
+                    auth_frames.append(frame_2)
                 else:
-                    # Use default time (12:00) to avoid resetting bike clock
-                    frame_2 = build_auth_frame_time_set(12, 0)
-                    _LOGGER.debug("Not setting bike time (option disabled), using default 12:00 (frame: %s)", frame_2.hex())
-                auth_frames = [
-                    AUTH_FRAMES_BASE[0],  # Frame 1: challenge
-                    frame_2,              # Frame 2: config with time
-                    AUTH_FRAMES_BASE[1],  # Frame 3: config 2
-                    AUTH_FRAMES_BASE[2],  # Frame 4: config C
-                    AUTH_FRAMES_BASE[3],  # Frame 5: config 3 (0x19)
+                    # Do not send a time frame at all when sync is disabled;
+                    # sending a default time would reset the bike clock.
+                    _LOGGER.debug("Bike time sync disabled; not sending 0x14 time frame")
+                auth_frames += [
+                    AUTH_FRAMES_BASE[1],  # Frame 3: config 2 (0x18)
+                    AUTH_FRAMES_BASE[2],  # Frame 4: config C (0x82)
+                    # AUTH_FRAMES_BASE[3] (0x19) is a bike->phone response in
+                    # captures, not a frame the app sends; intentionally omitted.
                 ]
 
             if custom_query:
@@ -294,12 +287,15 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("Extra auth frame 0x%02X responses: %d", frame[2], len(responses))
                 await asyncio.sleep(0.2)
 
-            # Initial data fetch
-            await self._fetch_all_data()
+            # Initial data fetch (best effort; first poll will retry)
+            try:
+                await self._fetch_all_data()
+            except UpdateFailed:
+                _LOGGER.info("Initial data fetch incomplete; will retry on next poll")
 
             return True
         except Exception as e:
-            _LOGGER.error("Setup failed: %s", e)
+            _LOGGER.warning("Setup failed: %s", e)
             if self.ble_client:
                 try:
                     await self.ble_client.disconnect()
@@ -327,7 +323,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         return self._build_state()
                     return self._build_state_from_last()
             except asyncio.TimeoutError:
-                _LOGGER.warning("Connection setup timed out after 15s")
+                _LOGGER.info("Connection setup timed out after 15s")
                 if self._last_battery_data or self._last_riding_data or self._last_charge_data:
                     return self._build_state()
                 return self._build_state_from_last()
@@ -346,7 +342,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 frames = await self.ble_client.query(sub_cmd_key)
                 # Check if we got valid responses
                 if not frames or not any(f.cmd == 0x73 for f in frames):
-                    _LOGGER.warning("No valid response for %s query", sub_cmd_key)
+                    _LOGGER.info("No valid response for %s query", sub_cmd_key)
                     query_failed = True
                     break
                 self._process_subcommand_frames(frames, sub_cmd_key)
@@ -355,7 +351,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 await asyncio.sleep(0.2)  # Small delay between queries
 
             if query_failed:
-                _LOGGER.warning("Query failed, marking bike as disconnected")
+                _LOGGER.info("Query failed, marking bike as disconnected")
                 self._connected = False
                 if self.ble_client:
                     try:
@@ -406,7 +402,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             _LOGGER.debug("No data response, will retry next poll")
             return self._build_state()
         except Exception as e:
-            _LOGGER.warning("Update failed after %.1fs: %s", time.time() - poll_start, e)
+            _LOGGER.info("Update failed after %.1fs: %s", time.time() - poll_start, e)
             # Mark as disconnected so next poll attempts reconnection
             self._connected = False
             if self.ble_client:
@@ -656,9 +652,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     is_charging = charge.get('is_charging', False) if charge else False
                     state["battery_estimated"] = self._estimate_soc(avg_cell_v, is_charging)
                 else:
-                    _LOGGER.info("Invalid cell voltage bounds: avg=%.3fV, pack=%.1fV - ignoring", avg_cell_v, pack_voltage)
+                    _LOGGER.debug("Invalid cell voltage bounds: avg=%.3fV, pack=%.1fV - ignoring", avg_cell_v, pack_voltage)
             else:
-                _LOGGER.info("No valid cell voltages (all outside 2-5V range) - ignoring")
+                _LOGGER.debug("No valid cell voltages (all outside 2-5V range) - ignoring")
 
         return state
     
