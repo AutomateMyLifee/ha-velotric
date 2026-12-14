@@ -308,9 +308,9 @@ class VelotricOptionsFlow(OptionsFlow):
                 )
             for prefix, mode_id in modes:
                 values = (
-                    user_input[f"{prefix}_max_torque"],
-                    user_input[f"{prefix}_assistance"],
-                    user_input[f"{prefix}_assisted_start"],
+                    int(user_input[f"{prefix}_max_torque"]),
+                    int(user_input[f"{prefix}_assistance"]),
+                    int(user_input[f"{prefix}_assisted_start"]),
                 )
                 cur = entries.get(mode_id)
                 if cur is None or (
@@ -332,22 +332,53 @@ class VelotricOptionsFlow(OptionsFlow):
 
     def _build_bike_schema(
         self, entries: dict[int, dict[str, Any]]
-    ) -> vol.Schema:
-        """Build the ride-tuning schema with current bike values."""
-        schema: dict[Any, Any] = {}
-        percent = vol.All(vol.Coerce(int), vol.Range(min=0, max=100))
-        for prefix, mode_id in [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]:
+    ) -> list[dict[str, Any]]:
+        """Build the ride-tuning form: section headings + sliders with units.
+
+        Uses a raw ha-form schema (list) so the frontend renders section
+        headings and slider selectors with the numeric value shown at the
+        right of each slider.
+        """
+        schema: list[dict[str, Any]] = [
+            {"type": "section", "label": "Assist Configuration"},
+        ]
+        for prefix, mode_id, title in [
+            ("eco", 1, "Eco"),
+            ("trail", 3, "Trail"),
+            ("sport", 4, "Sport"),
+            ("boost", 5, "Boost"),
+        ]:
             cur = entries.get(mode_id, {})
-            schema[vol.Optional(
-                f"{prefix}_max_torque", default=cur.get("max_torque", 0)
-            )] = percent
-            schema[vol.Optional(
-                f"{prefix}_assistance", default=cur.get("assistance", 0)
-            )] = percent
-            schema[vol.Optional(
-                f"{prefix}_assisted_start", default=cur.get("assisted_start", 0)
-            )] = vol.All(vol.Coerce(int), vol.Range(min=0, max=10))
-        return vol.Schema(schema)
+            schema.append({"type": "section", "label": title})
+            for field in ("max_torque", "assistance"):
+                schema.append({
+                    "name": f"{prefix}_{field}",
+                    "required": True,
+                    "default": cur.get(field, 0),
+                    "selector": {
+                        "number": {
+                            "min": 0,
+                            "max": 100,
+                            "step": 1,
+                            "mode": "slider",
+                            "unit_of_measurement": "%",
+                        }
+                    },
+                })
+            schema.append({
+                "name": f"{prefix}_assisted_start",
+                "required": True,
+                "default": cur.get("assisted_start", 0),
+                "selector": {
+                    "number": {
+                        "min": 0,
+                        "max": 10,
+                        "step": 1,
+                        "mode": "slider",
+                    }
+                },
+            })
+        return schema
 
     def _adjust_curve_at_voltage(self, curve: list[list[float]], voltage: float, target_soc: int) -> list[list[float]]:
         """Adjust curve so that given voltage maps to target SOC using linear interpolation."""

@@ -859,7 +859,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if not await self._async_ensure_connected():
             return False
         await self._async_open_settings_page(0x03, 0x00)
-        payload = bytes([entry_id, max_torque, assistance, assisted_start])
+        payload = bytes([int(entry_id), int(max_torque), int(assistance), int(assisted_start)])
         responses = await self.ble_client.send_frame(
             build_frame(0xAC, payload), wait_for_response=1.5
         )
@@ -868,9 +868,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
             for entry in self._ride_tuning_data:
                 if entry.get("id") == entry_id:
                     entry.update({
-                        "max_torque": max_torque,
-                        "assistance": assistance,
-                        "assisted_start": assisted_start,
+                        "max_torque": int(max_torque),
+                        "assistance": int(assistance),
+                        "assisted_start": int(assisted_start),
                     })
                     break
         return ok
