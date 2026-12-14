@@ -6,12 +6,27 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
 
-from .const import DOMAIN
+from .const import DOMAIN, CONF_SET_TIME, CONF_BATTERY_DATA_SOURCE
 from .coordinator import VelotricCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["sensor", "select"]
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate config entries to version 3.
+
+    Bike clock sync and reported (actual) SOC are now the defaults
+    (both verified working on hardware).
+    """
+    if entry.version > 3:
+        return False
+    options = dict(entry.options)
+    options[CONF_SET_TIME] = True
+    options[CONF_BATTERY_DATA_SOURCE] = "reported"
+    hass.config_entries.async_update_entry(entry, options=options, version=3)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -11,7 +11,7 @@ Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (E
 **Battery**
 - Pack voltage & average cell voltage (diagnostic sensors)
 - Individual cell voltages (Pack Voltage attributes)
-- Real battery level from the bike (selectable as "Reported Battery Level"; voltage-curve estimate stays the default while tested)
+- Real battery level from the bike (default; selectable as "Reported Battery Level")
 - Battery level estimated from cell voltage curve
 - Cell voltage delta (battery health)
 
@@ -80,7 +80,7 @@ Settings → Devices & Services → Velotric → Configure
 
 **Basic**
 - **Poll Interval**: Seconds between polls (default: 60)
-- **Battery Data Source**: "Tempo Voltage Curve" (estimated, default) or "Reported Battery Level" (bike's actual SOC from its status frame)
+- **Battery Data Source**: "Reported Battery Level" (bike's actual SOC from its status frame, default) or "Tempo Voltage Curve" (estimated)
 - **Voltage Curve Preset**: Tempo Voltage Curve (default)
 
 **Advanced Calibration**

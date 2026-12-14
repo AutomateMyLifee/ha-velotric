@@ -50,7 +50,7 @@ MAC_PATTERN = re.compile(r"^([0-9A-F]{2}[:-]){5}([0-9A-F]{2})$", re.IGNORECASE)
 class VelotricConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Velotric E-Bike."""
 
-    VERSION = 2
+    VERSION = 3
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None

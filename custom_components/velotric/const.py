@@ -23,9 +23,9 @@ DEFAULT_POLL_INTERVAL = 60  # 1 minute
 DEFAULT_VOLTAGE_SCALING = 1.0
 DEFAULT_CURVE_PRESET = "velotric_default"
 DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
-DEFAULT_BATTERY_DATA_SOURCE = "curve"
+DEFAULT_BATTERY_DATA_SOURCE = "reported"
 DEFAULT_CHARGE_CURRENT_A = 2.17  # bike-reported max (2170 mA); overwritten from frame on setup/first poll
-DEFAULT_SET_TIME = False  # Opt-in: set bike time from HA on connection
+DEFAULT_SET_TIME = True  # Set bike time from HA on connection (verified)
 SERVICE_UUID = "000018e6-0000-1000-8000-00805f9b34fb"
 WRITE_UUID = "000039f5-0000-1000-8000-00805f9b34fb"
 NOTIFY_UUID = "000039f6-0000-1000-8000-00805f9b34fb"
@@ -319,7 +319,7 @@ DEFAULT_POLL_INTERVAL = 60  # 1 minute
 DEFAULT_VOLTAGE_SCALING = 1.0
 DEFAULT_CURVE_PRESET = "velotric_default"
 DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
-DEFAULT_BATTERY_DATA_SOURCE = "curve"
+DEFAULT_BATTERY_DATA_SOURCE = "reported"
 
 # Configuration keys for options flow
 CONFIG_KEYS = [
