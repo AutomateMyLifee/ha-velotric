@@ -188,7 +188,12 @@ class VelotricBLEClient:
                 except asyncio.QueueFull:
                     pass
 
-    async def send_frame(self, frame_bytes: bytes, wait_for_response: float = 2.0) -> List[VelotricFrame]:
+    async def send_frame(
+        self,
+        frame_bytes: bytes,
+        wait_for_response: float = 2.0,
+        stop_on_cmd: int | None = None,
+    ) -> List[VelotricFrame]:
         """Send a frame and collect responses."""
         if not self._connected or not self.client or not self.client.is_connected:
             _LOGGER.debug("Not connected, skipping frame send")
@@ -217,6 +222,11 @@ class VelotricBLEClient:
                 timeout = deadline - asyncio.get_event_loop().time()
                 frame = await asyncio.wait_for(self._response_queue.get(), timeout=timeout)
                 responses.append(frame)
+                # Early exit when the expected ack arrives: handshake
+                # confirms (a7) must follow a6/a2 immediately, as in the
+                # app capture (~11 ms), not after the full timeout.
+                if stop_on_cmd is not None and frame.cmd == stop_on_cmd:
+                    break
             except asyncio.TimeoutError:
                 break
         return responses

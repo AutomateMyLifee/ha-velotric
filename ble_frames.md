@@ -209,7 +209,7 @@ Mapped writes:
 
 - **Class:** `a4 21 00 <01|02|03>` (page `(03,01)` opened first). Status byte 59 and limit bytes 13/31 follow (class 1→24 km/h, 2→32, 3→45).
 - **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — values are km/h-scale; exact byte roles (class index vs limit vs cap) not yet isolated.
-- **Sensor swap:** page `14` opened first (`a0+a3 [14,00,<val>]`), then `a4 03 00 <1=torque|0=cadence>`; status data[14] follows the written value. (An earlier draft of this doc said page `(03,00)` — that was wrong; page 03 is the assist page.)
+- **Sensor swap:** page `14` opened first (`a0+a3 [14,00,<val>]`), then `a4 03 00 <1=torque|0=cadence>`; status data[14] follows the written value. (An earlier draft of this doc said page `(03,00)` — that was wrong; page 03 is the assist page.) Timing detail (capture, ms level): `a3` flips status data[29] immediately, but data[14] flips only after the `a4/a6/a7` handshake, with `a7` sent ~11 ms after `a6` — confirm frames must follow acks immediately, not after a full timeout wait.
 - **Brightness:** page 05 primary setting via `a3 [05,00,<level 0-5>]` (a0+a3 pair as captured); status data[6] reads back the level.
 - Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — `01` is the auto-off timeout (values track status data[12] exactly), `21` is class, `03` is sensor swap; remaining ids (brightness etc.) need a one-change-at-a-time capture.
 

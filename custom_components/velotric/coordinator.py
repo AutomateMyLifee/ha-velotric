@@ -806,7 +806,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             return
         payload = bytes([page, 0x00, item])
         await self.ble_client.send_frame(
-            build_frame(0xA0, payload), wait_for_response=1.0
+            build_frame(0xA0, payload), wait_for_response=1.0, stop_on_cmd=0xA2
         )
 
     async def _async_send_setting(
@@ -822,7 +822,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if page is not None and item is not None:
             await self._async_open_settings_page(page, item)
         responses = await self.ble_client.send_frame(
-            build_frame(0xA4, payload), wait_for_response=2.0
+            build_frame(0xA4, payload), wait_for_response=2.0, stop_on_cmd=0xA6
         )
         ok = any(f.cmd == 0xA6 for f in responses)
         await self.ble_client.send_frame(
@@ -850,7 +850,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         value = 0 if cadence else 1
         page_payload = bytes([0x14, 0x00, value])
         await self.ble_client.send_frame(
-            build_frame(0xA0, page_payload), wait_for_response=1.0
+            build_frame(0xA0, page_payload), wait_for_response=1.0, stop_on_cmd=0xA2
         )
         await self.ble_client.send_frame(
             build_frame(0xA3, page_payload), wait_for_response=0.3
@@ -886,7 +886,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # apply level with a3. Bare a3 without the page-open is ignored.
             payload = bytes([0x03, 0x00, level_byte])
             await self.ble_client.send_frame(
-                build_frame(0xA0, payload), wait_for_response=1.0
+                build_frame(0xA0, payload), wait_for_response=1.0, stop_on_cmd=0xA2
             )
             await self.ble_client.send_frame(
                 build_frame(0xA3, payload), wait_for_response=1.0
