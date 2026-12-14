@@ -368,111 +368,92 @@ class VelotricOptionsFlow(OptionsFlow):
 
     def _build_bike_schema(
         self, entries: dict[int, dict[str, Any]], state: dict[str, Any] | None = None
-    ) -> vol.Schema:
-        """Build the ride-tuning schema with current bike values.
+    ) -> list[dict[str, Any]]:
+        """Build the ride-tuning form as a raw ha-form schema with nested
+        section headings (Ride Tuning / Experience / Throttle Sync /
+        Speed Limits) and slider selectors showing numeric values with
+        units at the right.
 
-        Uses NumberSelector sliders (numeric value shown with its unit at
-        the right of the slider) when available on this HA version, with a
-        plain number-field fallback. NOTE: a raw ha-form list schema with
-        section headings rendered as an error page on some HA versions
-        (blank Bike settings page), so this intentionally stays a
-        voluptuous schema; field labels carry the mode names.
+        NOTE: a previous flat section attempt (sections without nested
+        schema) rendered as an error/blank page on some HA versions;
+        sections here use the nested {type: section, label, schema}
+        structure the frontend expects.
         """
-        schema: dict[Any, Any] = {}
         _state: dict[str, Any] = state or {}
-        text_selector = getattr(selector, "TextSelector", None)
-        select_selector = getattr(selector, "SelectSelector", None)
 
-        def _heading(key: str, title: str) -> None:
-            # Visual divider row. Raw ha-form section schemas break on
-            # some HA versions (blank-page bug), so headings are plain
-            # text fields prefilled with the title; the submit handler
-            # ignores heading_* keys.
-            if text_selector is not None:
-                schema[vol.Optional(key, default=title)] = text_selector()
+        def _slider(name, label, default, minimum, maximum, unit=None):
+            sel: dict[str, Any] = {
+                "min": minimum, "max": maximum, "step": 1, "mode": "slider",
+            }
+            if unit:
+                sel["unit_of_measurement"] = unit
+            return {
+                "name": name, "label": label, "required": True,
+                "default": default, "selector": {"number": sel},
+            }
 
-        _heading("heading_ride_tuning", "Ride Tuning")
-        number_selector = getattr(selector, "NumberSelector", None)
-        mode_enum = getattr(selector, "NumberSelectorMode", None)
-        slider_mode = getattr(mode_enum, "SLIDER", "slider") if mode_enum else "slider"
-        for prefix, mode_id in [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]:
+        def _select(name, label, options, default):
+            return {
+                "name": name, "label": label, "required": True,
+                "default": default,
+                "selector": {"select": {"options": options, "mode": "dropdown"}},
+            }
+
+        ride_fields: list[dict[str, Any]] = []
+        for prefix, mode_id, title in [
+            ("eco", 1, "Eco"), ("trail", 3, "Trail"),
+            ("sport", 4, "Sport"), ("boost", 5, "Boost"),
+        ]:
             cur = entries.get(mode_id, {})
-            for field, maximum, unit in (
-                ("max_torque", 100, "%"),
-                ("assistance", 100, "%"),
-                ("assisted_start", 10, None),
-            ):
-                name = f"{prefix}_{field}"
-                default = cur.get(field, 0)
-                if number_selector is not None:
-                    config_kwargs: dict[str, Any] = {
-                        "min": 0,
-                        "max": maximum,
-                        "step": 1,
-                        "mode": slider_mode,
-                    }
-                    if unit:
-                        config_kwargs["unit_of_measurement"] = unit
-                    schema[vol.Optional(name, default=default)] = number_selector(
-                        selector.NumberSelectorConfig(**config_kwargs)
-                    )
-                else:
-                    schema[vol.Optional(name, default=default)] = vol.All(
-                        vol.Coerce(int), vol.Range(min=0, max=maximum)
-                    )
-        _heading("heading_experience", "Experience")
-        _exp_labels = {1: "Slow", 2: "Smooth", 3: "Turbo"}
-        for _field, _state_key in (
-            ("experience_riding", "experience_riding"),
-            ("experience_throttle", "experience_throttle"),
-        ):
-            _default = _exp_labels.get(_state.get(_state_key), "Smooth")
-            if select_selector is not None:
-                schema[vol.Optional(_field, default=_default)] = select_selector(
-                    selector.SelectSelectorConfig(options=["Slow", "Smooth", "Turbo"])
-                )
-            else:
-                schema[vol.Optional(_field, default=_default)] = vol.In(
-                    ["Slow", "Smooth", "Turbo"]
-                )
-        _heading("heading_throttle_sync", "Throttle Sync")
-        for _field, _state_key in (
-            ("throttle_sync_torque", "throttle_sync_torque"),
-            ("throttle_sync_cadence", "throttle_sync_cadence"),
-        ):
-            _default = "On" if _state.get(_state_key) else "Off"
-            if select_selector is not None:
-                schema[vol.Optional(_field, default=_default)] = select_selector(
-                    selector.SelectSelectorConfig(options=["Off", "On"])
-                )
-            else:
-                schema[vol.Optional(_field, default=_default)] = vol.In(["Off", "On"])
-        _heading("heading_speed_limits", "Speed Limits")
+            ride_fields.append(_slider(
+                f"{prefix}_max_torque", f"{title} Max Torque (%)",
+                cur.get("max_torque", 0), 0, 100, "%"))
+            ride_fields.append(_slider(
+                f"{prefix}_assistance", f"{title} Assistance (%)",
+                cur.get("assistance", 0), 0, 100, "%"))
+            ride_fields.append(_slider(
+                f"{prefix}_assisted_start", f"{title} Assisted Start",
+                cur.get("assisted_start", 0), 0, 10))
+
+        exp_labels = {1: "Slow", 2: "Smooth", 3: "Turbo"}
+        exp_fields = [
+            _select("experience_riding", "Experience Riding",
+                    ["Slow", "Smooth", "Turbo"],
+                    exp_labels.get(_state.get("experience_riding"), "Smooth")),
+            _select("experience_throttle", "Experience Throttle",
+                    ["Slow", "Smooth", "Turbo"],
+                    exp_labels.get(_state.get("experience_throttle"), "Smooth")),
+        ]
+        sync_fields = [
+            _select("throttle_sync_torque", "Throttle Sync Torque",
+                    ["Off", "On"],
+                    "On" if _state.get("throttle_sync_torque") else "Off"),
+            _select("throttle_sync_cadence", "Throttle Sync Cadence",
+                    ["Off", "On"],
+                    "On" if _state.get("throttle_sync_cadence") else "Off"),
+        ]
 
         def _to_mph(kmh: Any, fallback: int) -> int:
             if kmh is None:
                 return fallback
             return max(10, min(30, round(kmh * 0.621371)))
 
-        for _field, _state_key, _fallback in (
-            ("speed_class1_pedal", "speed_class1_pedal_kmh", 20),
-            ("speed_class2_pedal", "speed_class2_pedal_kmh", 20),
-            ("speed_class2_throttle", "speed_class2_throttle_kmh", 20),
-            ("speed_class3_pedal", "speed_class3_pedal_kmh", 28),
-        ):
-            _default_mph = _to_mph(_state.get(_state_key), _fallback)
-            if number_selector is not None:
-                schema[vol.Optional(_field, default=_default_mph)] = number_selector(
-                    selector.NumberSelectorConfig(
-                        min=10, max=30, step=1, mode=slider_mode,
-                        unit_of_measurement="mph",
-                    )
-                )
-            else:
-                schema[vol.Optional(_field, default=_default_mph)] = vol.All(
-                    vol.Coerce(int), vol.Range(min=10, max=30)
-                )
-        return vol.Schema(schema)
+        speed_fields = [
+            _slider("speed_class1_pedal", "Class 1 Pedal Speed Limit (mph)",
+                    _to_mph(_state.get("speed_class1_pedal_kmh"), 20), 10, 30, "mph"),
+            _slider("speed_class2_pedal", "Class 2 Pedal Speed Limit (mph)",
+                    _to_mph(_state.get("speed_class2_pedal_kmh"), 20), 10, 30, "mph"),
+            _slider("speed_class2_throttle", "Class 2 Throttle Speed Limit (mph)",
+                    _to_mph(_state.get("speed_class2_throttle_kmh"), 20), 10, 30, "mph"),
+            _slider("speed_class3_pedal", "Class 3 Pedal Speed Limit (mph)",
+                    _to_mph(_state.get("speed_class3_pedal_kmh"), 28), 10, 30, "mph"),
+        ]
+        return [
+            {"type": "section", "label": "Ride Tuning", "schema": ride_fields},
+            {"type": "section", "label": "Experience", "schema": exp_fields},
+            {"type": "section", "label": "Throttle Sync", "schema": sync_fields},
+            {"type": "section", "label": "Speed Limits", "schema": speed_fields},
+        ]
 
     def _adjust_curve_at_voltage(self, curve: list[list[float]], voltage: float, target_soc: int) -> list[list[float]]:
         """Adjust curve so that given voltage maps to target SOC using linear interpolation."""

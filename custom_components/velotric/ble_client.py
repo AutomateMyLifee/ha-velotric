@@ -115,6 +115,10 @@ class VelotricBLEClient:
         self.cccd_char: Optional[BleakGATTCharacteristic] = None
         self._notification_callback: Optional[Callable[[VelotricFrame], Awaitable[None]]] = None
         self._response_queue: asyncio.Queue = asyncio.Queue()
+        # Serialize all frame traffic: without this, a poll query can
+        # drain the response queue while a write handshake is in
+        # flight and eat its ack (setting applied but reported failed).
+        self._io_lock = asyncio.Lock()
         self._seq = 1
         self._connected = False
         self._auth_frames = auth_frames if auth_frames is not None else AUTH_FRAMES
@@ -194,7 +198,20 @@ class VelotricBLEClient:
         wait_for_response: float = 2.0,
         stop_on_cmd: int | None = None,
     ) -> List[VelotricFrame]:
-        """Send a frame and collect responses."""
+        """Send a frame and collect responses, serialized with all
+        other BLE traffic (polls and writes share one connection)."""
+        async with self._io_lock:
+            return await self._send_frame_inner(
+                frame_bytes, wait_for_response, stop_on_cmd
+            )
+
+    async def _send_frame_inner(
+        self,
+        frame_bytes: bytes,
+        wait_for_response: float = 2.0,
+        stop_on_cmd: int | None = None,
+    ) -> List[VelotricFrame]:
+        """Send a frame and collect responses (caller holds _io_lock)."""
         if not self._connected or not self.client or not self.client.is_connected:
             _LOGGER.debug("Not connected, skipping frame send")
             return []

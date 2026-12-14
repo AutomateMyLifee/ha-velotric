@@ -77,7 +77,8 @@
           "speed_class2_pedal": "Class 2 Pedal Speed Limit (mph)",
           "speed_class2_throttle": "Class 2 Throttle Speed Limit (mph)",
           "speed_class3_pedal": "Class 3 Pedal Speed Limit (mph)"
-        }
+        },
+        "menu_title": "Bike Ride Tuning"
       }
     },
     "error": {
