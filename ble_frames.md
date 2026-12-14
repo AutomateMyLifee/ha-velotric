@@ -161,6 +161,7 @@ Response to `0x70 04`. Frame is 71 bytes total, seq always `0x41`. Offsets below
 |---|---|---|
 | 0 (and 5, always equal) | Assist mode byte: 0=Off, 1=Eco, 3=Trail, 4=Boost, 5=Sport (2 unused; no Turbo mode) | Verified on hardware; capture sequence 1→3→4→5→0 matches Eco→Trail→Sport→Boost→Off |
 | 12 | Timeout setting, values ∈ {0,5,10,30,60} | 60 matches raw-log `auto-power-off:60min` default; exact semantics (auto-off vs backlight) unconfirmed |
+| 14 | Sensor swap mode: 1=torque, 0=cadence | Flips 1→0 right after `a4 03 00 00` and 0→1 right after `a4 03 00 01` in capture |
 | 13 (and 31, always equal) | Speed limit km/h | 24/32/45 track class (15/20/28 mph) and max-speed changes |
 | **18** | **Real battery %** | 77 at connect → 76 at 21:58:52 → 77 after charging; matches procedures log exactly |
 | **20–23** | **Odometer, BE u32, units of 100 m** | Constant 410 (=41.0 km = 25.48 mi → displays 25.5 mi) in all 62 responses; procedures log start odometer 25.5 mi |
@@ -207,7 +208,8 @@ Mapped writes:
 
 - **Class:** `a4 21 00 <01|02|03>` (page `(03,01)` opened first). Status byte 59 and limit bytes 13/31 follow (class 1→24 km/h, 2→32, 3→45).
 - **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — values are km/h-scale; exact byte roles (class index vs limit vs cap) not yet isolated.
-- Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — covering brightness, auto-off/backlight, sensor swap, etc. per the procedures log order, but per-id attribution needs a one-change-at-a-time capture.
+- **Sensor swap:** `a4 03 00 <1=torque|0=cadence>` (page `(03,00)` opened before the first write in capture); status data[14] follows the written value.
+- Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — `01` is the auto-off timeout (values track status data[12] exactly), `21` is class, `03` is sensor swap; remaining ids (brightness etc.) need a one-change-at-a-time capture.
 
 Open questions: whether the bike requires the a0/a3 page-open before accepting a4, and `a5` status semantics (its payload is just the setting id).
 

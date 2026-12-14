@@ -676,6 +676,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "class_mode": status.get('class_mode') if status else None,
             "speed_limit_kmh": status.get('speed_limit_kmh') if status else None,
             "auto_off_minutes": status.get('timeout_minutes') if status else None,
+            "sensor_swap_mode": status.get('sensor_mode') if status else None,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": battery.get('pack_voltage', 0) if battery else 0,
@@ -744,6 +745,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "class_mode": None,
             "speed_limit_kmh": None,
             "auto_off_minutes": None,
+            "sensor_swap_mode": None,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": 0,
@@ -833,6 +835,12 @@ class VelotricCoordinator(DataUpdateCoordinator):
         """Set auto power-off timeout via a4 payload 01 00 <minutes> (page 05/05)."""
         return await self._async_send_setting(
             bytes([0x01, 0x00, minutes]), page=0x05, item=0x05
+        )
+
+    async def async_set_sensor_swap(self, cadence: bool) -> bool:
+        """Set sensor swap mode via a4 payload 03 00 <1=torque|0=cadence> (page 03/00)."""
+        return await self._async_send_setting(
+            bytes([0x03, 0x00, 0 if cadence else 1]), page=0x03, item=0x00
         )
 
     async def async_set_assist_level(self, level_byte: int) -> bool:

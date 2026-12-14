@@ -29,6 +29,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         VelotricSelect(coordinator, "class"),
         VelotricSelect(coordinator, "assist"),
         VelotricSelect(coordinator, "auto_off"),
+        VelotricSelect(coordinator, "sensor_swap"),
     ])
 
 
@@ -53,6 +54,10 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
             self._attr_name = "Auto Power Off"
             self._attr_icon = "mdi:timer-off-outline"
             self._attr_options = AUTO_OFF_OPTIONS
+        elif key == "sensor_swap":
+            self._attr_name = "Sensor Swap Mode"
+            self._attr_icon = "mdi:swap-horizontal"
+            self._attr_options = ["Torque", "Cadence"]
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -84,6 +89,9 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
                 return "Off"
             option = f"{minutes} minutes"
             return option if option in self._attr_options else None
+        if self._key == "sensor_swap":
+            mode = data.get("sensor_swap_mode")
+            return mode.capitalize() if mode in ("torque", "cadence") else None
         return None
 
     async def async_select_option(self, option: str) -> None:
@@ -98,6 +106,8 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
             elif self._key == "auto_off":
                 minutes = 0 if option == "Off" else int(option.split()[0])
                 ok = await coordinator.async_set_auto_off(minutes)
+            elif self._key == "sensor_swap":
+                ok = await coordinator.async_set_sensor_swap(option == "Cadence")
             else:
                 ok = False
         except Exception as ex:  # pylint: disable=broad-except

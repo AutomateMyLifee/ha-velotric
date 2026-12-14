@@ -435,6 +435,10 @@ def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
         result['speed_limit_kmh'] = data[13]
         cls = data[59] if len(data) > 59 else None
         result['class_mode'] = cls if cls in (1, 2, 3) else None
+        # Sensor swap mode: data[14] flips 1->0 after a4 (03 00 00) and
+        # 0->1 after a4 (03 00 01) in the capture; 1=torque (initial), 0=cadence
+        sensor_byte = data[14] if len(data) > 14 else None
+        result['sensor_mode'] = {1: 'torque', 0: 'cadence'}.get(sensor_byte)
     return result
 
 
