@@ -5,7 +5,30 @@ Works with ESPHome BLE proxies / Home Assistant Bluetooth stack
 Updated for: config change testing (assist, class mode) with btsnoop learning
 """
 import os
-os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/mnt/pbt/bus"
+
+# DBus system bus socket: use the first candidate that exists so the
+# script works on the host and inside containers (standard BlueZ path,
+# distrobox /mnt/pbt/bus mount, etc.). A preset valid env var wins.
+def _dbus_socket_ok(addr: str) -> bool:
+    if addr.startswith("unix:path="):
+        return os.path.exists(addr[len("unix:path="):].split(",")[0])
+    if addr.startswith("unix:abstract="):
+        return True  # cannot stat abstract sockets; assume ok
+    return False
+
+
+_existing_bus = os.environ.get("DBUS_SYSTEM_BUS_ADDRESS", "")
+for _cand in (
+    _existing_bus,
+    "unix:path=/run/dbus/system_bus_socket",
+    "unix:path=/var/run/dbus/system_bus_socket",
+    "unix:path=/mnt/pbt/bus",
+):
+    if _cand and _dbus_socket_ok(_cand):
+        os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = _cand
+        break
+else:
+    os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/run/dbus/system_bus_socket"
 os.environ["DBUS_AUTH_UID"] = "-1"
 
 import asyncio
@@ -736,8 +759,10 @@ async def main():
             target_mac = arg
         i += 1
 
-    # Resolve target
-    if target_mac is None and qr_code:
+    # Resolve target (explicit --mac / positional wins over QR)
+    if target_mac:
+        TARGET_MAC = target_mac.upper()
+    elif qr_code:
         parts = qr_code.split("##")
         if len(parts) == 3:
             serial, mac, bind_key_hex = parts
