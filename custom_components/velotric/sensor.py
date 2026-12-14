@@ -1,6 +1,7 @@
 """Sensor entities for Velotric E-Bike."""
 
 import logging
+import math
 from typing import Any, Dict, List, Optional
 
 from homeassistant.components.binary_sensor import (
@@ -219,6 +220,40 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         return attrs
 
 
+def _charge_time_minutes(
+    soc_percent: float,
+    current_a: float,
+    capacity_ah: float = 10.14,
+    taper_start_soc: float = 85.0,
+    taper_end_fraction: float = 0.20,
+) -> int:
+    """Estimate minutes to 100% SOC with a CC/CV taper model.
+
+    Constant current up to ``taper_start_soc``, then current declines
+    linearly to ``taper_end_fraction`` of max at 100% SOC. The taper
+    segment is integrated exactly:
+    integral ds / I(s) with I(s) = Imax * (1 - (1-f) * (s-s0)/(100-s0)).
+    """
+    if current_a <= 0:
+        return 0
+    soc = max(0.0, min(100.0, float(soc_percent)))
+    if soc >= 100.0:
+        return 0
+
+    hours = 0.0
+    # Constant-current segment up to taper start
+    if soc < taper_start_soc:
+        hours += (capacity_ah * (taper_start_soc - soc) / 100.0) / current_a
+    # Taper segment (taper_start_soc -> 100)
+    if soc < 100.0:
+        width = 100.0 - taper_start_soc
+        u0 = max(0.0, (soc - taper_start_soc) / width) if soc > taper_start_soc else 0.0
+        drop = 1.0 - taper_end_fraction
+        integral = math.log((1.0 - drop * u0) / taper_end_fraction) / drop
+        hours += (capacity_ah / 100.0) * (width / current_a) * integral
+    return round(hours * 60)
+
+
 class VelotricSensor(CoordinatorEntity, SensorEntity):
     """Base Velotric sensor."""
 
@@ -333,38 +368,37 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         return None
 
     def _calculate_charge_time(self) -> Optional[float]:
-        """Calculate estimated time to 100% charge."""
+        """Calculate estimated time to 100% charge.
+
+        Uses the same SOC the Battery entity currently displays (selected
+        data source), the frame-reported max charge current (2170 mA) when
+        available, and a CC/CV taper model above 85% SOC. The bike does
+        not transmit actual remaining charge time or live charge current.
+        """
         data = self.coordinator.data
         if data is None:
             return None
 
-        # Prefer the bike's actual SOC (status frame) when available
-        current_soc = _safe_get(data, "battery_soc_actual")
+        # Mirror the Battery entity's selected data source
+        battery_source = self.coordinator.entry.options.get("battery_data_source", "curve")
+        actual_soc = _safe_get(data, "battery_soc_actual")
+        estimated_soc = _safe_get(data, "battery_estimated")
+        if battery_source == "reported":
+            current_soc = actual_soc if actual_soc is not None else estimated_soc
+        else:
+            current_soc = estimated_soc if estimated_soc else actual_soc
         if current_soc is None:
-            current_soc = _safe_get(data, "battery_estimated", 0)
+            return None
         if current_soc >= 100:
             return 0
 
         # Charge current: frame-reported max (2170 mA) when available,
-        # else the configured estimate. Note the bike tapers current
-        # near full, so this is a best-case linear estimate.
+        # else the configured estimate.
         charge_current_a = _safe_get(data, "charge_current_max_a")
         if not charge_current_a:
             charge_current_a = self.coordinator.entry.options.get("charge_current_a", 2.0)
-        charge_current_ma = charge_current_a * 1000
 
-        # Battery capacity: 10.14Ah = 10140mAh
-        battery_capacity_mah = 10140
-
-        # Remaining capacity
-        remaining_soc = 100 - current_soc
-        remaining_mah = battery_capacity_mah * remaining_soc / 100
-
-        # Time in hours = remaining_mAh / charge_current_mA
-        time_hours = remaining_mah / charge_current_ma if charge_current_ma > 0 else 0
-        time_minutes = time_hours * 60
-
-        return round(time_minutes)
+        return _charge_time_minutes(current_soc, charge_current_a)
 
     @property
     def extra_state_attributes(self) -> Dict[str, Any]:
