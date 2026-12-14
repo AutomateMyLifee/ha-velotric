@@ -127,7 +127,7 @@ Phone write census for full capture: `10`×6, `14`×3, `18`×3, `50`×48, `52`×
 |---|---|
 | 3, 4 | Charge state — `04 04` only while actually charging (both `00` otherwise) |
 | 6–7 | Max charge current, BE u16 mA — constant **2170** in all 44 captured frames (charger rating, present whether charging or not) |
-| 16 (= 18 = 19) | **Controller temperature °F** — matches decoded `control-temp` snapshots within ~1 °F (raw log 67–69 vs snapshots 66–68 °F; BTSnoop 66–72 °F stationary) |
+| 16 (= 18 = 19) | **Controller temperature °F** — matches decoded `control-temp` snapshots within ~1 °F (raw log 67–69 vs snapshots 66–68 °F; BTSnoop 66–72 °F stationary). Raw byte runs 10–13 °F above the bike display in hardware tests (65→55, 67→57, 66→53 °F); integration subtracts 11 °F |
 | 17 | Varies (0x00 in raw-log session, 0x22–0x27 in BTSnoop) — unidentified |
 | 24–25 | BE u16, decreases slowly when discharging, rises when charging; ≈ remaining range in 10 m units is the leading hypothesis (8714 @ ~90% and 7353 @ 77% both imply ~96 km full range) — not confirmed |
 | 26–29 | `01 00 .. ..` rolling bytes — unidentified |
@@ -143,7 +143,7 @@ Response to `0x70 04`. Frame is 71 bytes total, seq always `0x41`. Offsets below
 
 | Offset | Meaning | Evidence |
 |---|---|---|
-| 0 (and 5, always equal) | Assist mode 0–5 | Changes when assist mode is cycled in procedures |
+| 0 (and 5, always equal) | Assist mode byte: 0=Off, 1=Eco, 3=Trail, 4=Boost, 5=Sport (2 unused; no Turbo mode) | Verified on hardware; capture sequence 1→3→4→5→0 matches Eco→Trail→Sport→Boost→Off |
 | 12 | Timeout setting, values ∈ {0,5,10,30,60} | 60 matches raw-log `auto-power-off:60min` default; exact semantics (auto-off vs backlight) unconfirmed |
 | 13 (and 31, always equal) | Speed limit km/h | 24/32/45 track class (15/20/28 mph) and max-speed changes |
 | **18** | **Real battery %** | 77 at connect → 76 at 21:58:52 → 77 after charging; matches procedures log exactly |

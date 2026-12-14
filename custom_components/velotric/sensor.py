@@ -27,6 +27,7 @@ from homeassistant.const import (
     UnitOfTime,
     UnitOfSpeed,
     UnitOfTemperature,
+    CONNECTION_NETWORK_MAC,
 )
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -127,14 +128,12 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        data = self.coordinator.data
-        fw_display = _safe_get(data, "firmware", {}).get("display", "unknown")
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
-            sw_version=fw_display,
         )
 
     @property
@@ -304,14 +303,12 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        data = self.coordinator.data
-        fw_display = _safe_get(data, "firmware", {}).get("display", "unknown")
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
-            sw_version=fw_display,
         )
 
     @property
@@ -368,9 +365,11 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             lim = _safe_get(data, "speed_limit_kmh")
             return lim if lim else None
         elif key == "controller_temp":
-            # Controller temp from charge frame payload[16] triplicated; display often differs by ~10F (55F displayed vs 65F reported) — apply -10 correction
+            # Controller temp from charge frame payload[16] triplicated.
+            # Raw byte runs 10-13F above the bike display (hardware-verified:
+            # 65->55, 67->57, 66->53); apply -11 compromise correction.
             temp = _safe_get(data, "controller_temp_f")
-            return round(temp - 10) if isinstance(temp, (int, float)) and 0 <= temp <= 200 else None
+            return round(temp - 11) if isinstance(temp, (int, float)) and 0 <= temp <= 200 else None
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
         return None
@@ -463,6 +462,7 @@ class VelotricChargingBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -507,6 +507,7 @@ class VelotricOnlineBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -547,6 +548,7 @@ class VelotricFirmwareSensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",

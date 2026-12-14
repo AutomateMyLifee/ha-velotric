@@ -352,21 +352,29 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # Send queries sequentially to avoid response queue mixing
             # The bike responds to each query with a specific sub-cmd in the 0x73 response
             # Parallel queries share the same notification queue and responses get interleaved
-            query_failed = False
-            for sub_cmd_key in ["battery", "riding", "charge", "battery_detail", "status"]:
+            # Status second so SOC/odometer/assist/class update even if a
+            # later sub-query flakes. Expected response cmd differs per
+            # query (status answers 0x71, the rest answer 0x73). A single
+            # failed sub-query no longer marks the bike disconnected when
+            # other queries succeeded this poll.
+            expected_cmd = {
+                "battery": 0x73, "riding": 0x73, "charge": 0x73,
+                "battery_detail": 0x73, "status": 0x71,
+            }
+            any_success = False
+            for sub_cmd_key in ["battery", "status", "riding", "charge", "battery_detail"]:
                 frames = await self.ble_client.query(sub_cmd_key)
-                # Check if we got valid responses
-                if not frames or not any(f.cmd == 0x73 for f in frames):
+                if not frames or not any(f.cmd == expected_cmd[sub_cmd_key] for f in frames):
                     _LOGGER.info("No valid response for %s query", sub_cmd_key)
-                    query_failed = True
-                    break
+                    continue
+                any_success = True
                 self._process_subcommand_frames(frames, sub_cmd_key)
                 # Update entities incrementally as each query completes
                 self.async_set_updated_data(self._build_state())
                 await asyncio.sleep(0.2)  # Small delay between queries
 
-            if query_failed:
-                _LOGGER.info("Query failed, marking bike as disconnected")
+            if not any_success:
+                _LOGGER.info("No valid responses this poll, marking bike as disconnected")
                 self._connected = False
                 if self.ble_client:
                     try:
@@ -772,14 +780,40 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 _LOGGER.info("Ride tuning fetch failed; using cache")
         return self._ride_tuning_data
 
-    async def _async_send_setting(self, payload: bytes) -> bool:
-        """Send a menu setting via the a4/a6/a7 handshake.
+    async def _async_ensure_connected(self) -> bool:
+        """Ensure a live BLE connection, reconnecting once if needed."""
+        if self._connected and self.ble_client:
+            return True
+        try:
+            return await asyncio.wait_for(self._async_setup(), timeout=15.0)
+        except Exception:  # pylint: disable=broad-except
+            return False
+
+    async def _async_open_settings_page(self, page: int, item: int) -> None:
+        """Open a settings page (a0 -> a2/a1 -> a3), as the app does
+        before writing values on that page."""
+        if not self.ble_client:
+            return
+        payload = bytes([page, 0x00, item])
+        await self.ble_client.send_frame(
+            build_frame(0xA0, payload), wait_for_response=1.0
+        )
+        await self.ble_client.send_frame(
+            build_frame(0xA3, payload), wait_for_response=0.3
+        )
+
+    async def _async_send_setting(
+        self, payload: bytes, page: int | None = None, item: int | None = None
+    ) -> bool:
+        """Send a menu setting: optional page-open, then a4/a6/a7 handshake.
 
         a4 = write request, bike replies a6 (echo) + a5 (id), then the app
         confirms with a7 carrying the same payload (captured protocol).
         """
-        if not self._connected or not self.ble_client:
+        if not await self._async_ensure_connected():
             return False
+        if page is not None and item is not None:
+            await self._async_open_settings_page(page, item)
         responses = await self.ble_client.send_frame(
             build_frame(0xA4, payload), wait_for_response=2.0
         )
@@ -790,20 +824,29 @@ class VelotricCoordinator(DataUpdateCoordinator):
         return ok
 
     async def async_set_class(self, class_mode: int) -> bool:
-        """Set bike class (1-3) via a4 payload 21 00 <class>."""
-        return await self._async_send_setting(bytes([0x21, 0x00, class_mode]))
+        """Set bike class (1-3) via a4 payload 21 00 <class> (page 03/01)."""
+        return await self._async_send_setting(
+            bytes([0x21, 0x00, class_mode]), page=0x03, item=0x01
+        )
 
     async def async_set_auto_off(self, minutes: int) -> bool:
-        """Set auto power-off timeout via a4 payload 01 00 <minutes>."""
-        return await self._async_send_setting(bytes([0x01, 0x00, minutes]))
+        """Set auto power-off timeout via a4 payload 01 00 <minutes> (page 05/05)."""
+        return await self._async_send_setting(
+            bytes([0x01, 0x00, minutes]), page=0x05, item=0x05
+        )
 
-    async def async_set_assist_level(self, level: int) -> bool:
-        """Set assist level via a3 payload 03 00 <level> (start-riding screen)."""
-        if not self._connected or not self.ble_client:
+    async def async_set_assist_level(self, level_byte: int) -> bool:
+        """Set assist mode via a3 payload 03 00 <byte> (start-riding screen).
+
+        ``level_byte`` is the raw status-frame byte (see
+        const.ASSIST_MODE_BYTES), not a dropdown index.
+        """
+        if not await self._async_ensure_connected():
             return False
         try:
             await self.ble_client.send_frame(
-                build_frame(0xA3, bytes([0x03, 0x00, level])), wait_for_response=1.0
+                build_frame(0xA3, bytes([0x03, 0x00, level_byte])),
+                wait_for_response=1.0,
             )
             return True
         except Exception:  # pylint: disable=broad-except
@@ -813,8 +856,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self, entry_id: int, max_torque: int, assistance: int, assisted_start: int
     ) -> bool:
         """Write one ride-tuning entry via 0xac; bike acks with 0xad."""
-        if not self._connected or not self.ble_client:
+        if not await self._async_ensure_connected():
             return False
+        await self._async_open_settings_page(0x03, 0x00)
         payload = bytes([entry_id, max_torque, assistance, assisted_start])
         responses = await self.ble_client.send_frame(
             build_frame(0xAC, payload), wait_for_response=1.5

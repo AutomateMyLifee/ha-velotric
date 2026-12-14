@@ -10,16 +10,17 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.const import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, ASSIST_MODE_LABELS
+from .const import DOMAIN, ASSIST_MODE_LABELS, ASSIST_MODE_BYTES, ASSIST_LABEL_BY_BYTE
 from .coordinator import VelotricCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 CLASS_OPTIONS = ["Class 1", "Class 2", "Class 3"]
-AUTO_OFF_OPTIONS = ["0 minutes", "5 minutes", "10 minutes", "30 minutes", "60 minutes"]
+AUTO_OFF_OPTIONS = ["Off", "5 minutes", "10 minutes", "30 minutes", "60 minutes"]
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -58,6 +59,7 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -76,11 +78,12 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
             return option if option in self._attr_options else None
         if self._key == "assist":
             value = data.get("assist_mode")
-            if isinstance(value, int) and 0 <= value < len(ASSIST_MODE_LABELS):
-                return ASSIST_MODE_LABELS[value]
-            return None
+            return ASSIST_LABEL_BY_BYTE.get(value) if isinstance(value, int) else None
         if self._key == "auto_off":
-            option = f"{data.get('auto_off_minutes')} minutes"
+            minutes = data.get("auto_off_minutes")
+            if minutes == 0:
+                return "Off"
+            option = f"{minutes} minutes"
             return option if option in self._attr_options else None
         return None
 
@@ -91,10 +94,11 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
                 ok = await coordinator.async_set_class(int(option.split()[-1]))
             elif self._key == "assist":
                 ok = await coordinator.async_set_assist_level(
-                    ASSIST_MODE_LABELS.index(option)
+                    ASSIST_MODE_BYTES[option]
                 )
             elif self._key == "auto_off":
-                ok = await coordinator.async_set_auto_off(int(option.split()[0]))
+                minutes = 0 if option == "Off" else int(option.split()[0])
+                ok = await coordinator.async_set_auto_off(minutes)
             else:
                 ok = False
         except Exception as ex:  # pylint: disable=broad-except
@@ -104,6 +108,6 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
 
         if not ok:
             raise HomeAssistantError(
-                "Failed to send setting to bike (bike may be offline)"
+                "Failed to send setting to bike. Make sure the bike is on and nearby."
             )
         await coordinator.async_request_refresh()
