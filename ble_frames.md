@@ -76,11 +76,9 @@ Correction to earlier notes: `0x19`, `0x5D` and `0x7C` are **bike→phone** fram
 - **`0x10` payload structure:** 9 bytes = 3 triples `[type 1–5][value BE u16]`. The app sends two such frames per connection with different values; the bike ACKs each with `0x11` payload `00`. One value (`02 bb4f`) repeated across two connections; no CRC16/CRC32/XOR relationship to serial, MAC, or binding key was found for the sampled values. Type bytes at offsets 0/3/6 are always 1–5 (plaintext TLV), values look random/session-based.
 - **`0x83` response** (to `0x82`) is byte-identical on every connection: `5a 6c 6c 7e 7e 90 90 a2 a2 b4` (arithmetic pattern, step `0x12` every two bytes — likely a static device-family signature; the integration ignores it).
 - **Pre-auth data:** the bike answers a `0x70/04` status query before any `0x10` auth (2 of 3 connections in capture).
-- **Open question — does the bike validate `0x10` content?** Decisive test with the test script's `--auth-frame` option (valid XOR^0xB0 checksums):
-  - Mutated by one byte: `ca85100906d90505204e05009b860c`
-  - Fully random payload: `ca851009010203040506070809a80c`
-  
-  If ACK + queries still work, the payload is unchecked and MAC-only setup works for any Tempo. If not, the payload is key-derived and proper support needs reversing the app's derivation (APK `libapp.so` was not available in the analysis environment).
+- **The bike DOES validate `0x10` — the ack payload encodes the verdict.** Hardware experiment (test script `--auth-frame`): a one-byte-mutated frame (type byte 06) and a fully random frame (types 1,4,7) were both ACKed with `0x11` **payload `01`** (invalid), versus the app's payload `00` (valid). Both rejected frames contained out-of-range type bytes (>5), so format validation is proven; value validation is not yet excluded.
+- **Next discriminator:** frames with valid types (1–5) but junk values — `ca851009010001020002030003a90c` (small values), `ca85100905ffff05ffff05ffffac0c` (type-5, 0xFFFF values), `ca85100902a1b804776605c3d2b30c` (random values). Ack payload `00` ⇒ format-only validation ⇒ MAC-only setup works for any Tempo. Ack `01` ⇒ values are key-derived ⇒ reversing the app derivation is required (Dart `authChallenge` in `libapp.so`; blutter/Ghidra).
+- After an invalid (`01`) ack the bike disconnected on the next config write in the test script — not yet isolated whether that's the rejection state or the test script's old malformed time frame (the test script now builds a correct dynamic time frame and prints VALID/INVALID verdicts).
 - **Integration behavior:** sends one generic captured `0x10` frame; a missing ACK is non-fatal (queries decide success), which also makes MAC-only entries as permissive as possible.
 
 ---

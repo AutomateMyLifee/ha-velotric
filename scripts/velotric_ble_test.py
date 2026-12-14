@@ -35,6 +35,7 @@ import asyncio
 import sys
 import json
 import time
+from datetime import datetime
 from bleak import BleakClient, BleakScanner
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from typing import Optional, Callable, Awaitable, List, Dict, Any
@@ -370,6 +371,20 @@ def parse_firmware_response(frame: VelotricFrame) -> dict:
 # MAIN TEST CLASS
 # ============================================================
 
+def _frame_checksum(cmd: int, seq: int, payload: bytes) -> int:
+    x = 0xB0 ^ cmd ^ seq
+    for b in payload:
+        x ^= b
+    return x
+
+
+def build_time_frame() -> bytes:
+    """Correct 0x14 time-set frame with current local date-time."""
+    now = datetime.now()
+    payload = bytes([0xF7, now.day, now.month, now.year % 100, now.hour, now.minute, now.second])
+    return bytes([0xCA, 0x85, 0x14, len(payload)]) + payload + bytes([_frame_checksum(0x14, len(payload), payload), 0x0C])
+
+
 class VelotricBLE:
     def __init__(self, mac: str, bind_key: bytes = None):
         self.mac = mac
@@ -493,14 +508,25 @@ class VelotricBLE:
         """Run the authentication sequence from capture"""
         print("\n=== AUTH SEQUENCE ===")
         responses = await self.send_frame(KNOWN_FRAMES['auth_challenge'], wait_for_response=2.0)
-        auth_ack = any(f.cmd == 0x11 for f in responses)
-        if auth_ack:
-            print("  Auth ACK received (CMD 0x11)")
+        auth_resp = [f for f in responses if f.cmd == 0x11]
+        if auth_resp:
+            status = auth_resp[0].payload[0] if auth_resp[0].payload else None
+            verdict = (
+                'VALID (00)' if status == 0
+                else f'INVALID (payload={status:02x})' if status is not None
+                else 'unknown'
+            )
+            print(f"  Auth response (CMD 0x11): {verdict}")
         else:
             print("  No auth ACK, continuing anyway...")
 
         for name in ['config_1', 'config_2', 'config_3']:
-            await self.send_frame(KNOWN_FRAMES[name], wait_for_response=1.0)
+            frame = build_time_frame() if name == 'config_1' else KNOWN_FRAMES[name]
+            try:
+                await self.send_frame(frame, wait_for_response=1.0)
+            except Exception as e:
+                print(f"  {name} send failed ({e}); continuing to queries")
+                break
             await asyncio.sleep(AUTH_WAIT)
         return True
 
