@@ -31,7 +31,13 @@ from homeassistant.const import (
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, SENSOR_TYPES, CONF_BATTERY_DATA_SOURCE
+from .const import (
+    DOMAIN,
+    SENSOR_TYPES,
+    CONF_BATTERY_DATA_SOURCE,
+    CONF_CHARGE_CURRENT_A,
+    DEFAULT_CHARGE_CURRENT_A,
+)
 from .coordinator import VelotricCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -392,11 +398,19 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         if current_soc >= 100:
             return 0
 
-        # Charge current: frame-reported max (2170 mA) when available,
-        # else the configured estimate.
-        charge_current_a = _safe_get(data, "charge_current_max_a")
+        # Charge current source is the configured amps option, which is
+        # initialized from the bike-reported max (2170 mA) on setup/first
+        # poll (see coordinator._persist_reported_charge_current).
+        try:
+            charge_current_a = float(
+                self.coordinator.entry.options.get(
+                    CONF_CHARGE_CURRENT_A, DEFAULT_CHARGE_CURRENT_A
+                )
+            )
+        except (TypeError, ValueError):
+            charge_current_a = DEFAULT_CHARGE_CURRENT_A
         if not charge_current_a:
-            charge_current_a = self.coordinator.entry.options.get("charge_current_a", 2.0)
+            charge_current_a = DEFAULT_CHARGE_CURRENT_A
 
         return _charge_time_minutes(current_soc, charge_current_a)
 

@@ -102,6 +102,7 @@ class VelotricConfigFlow(ConfigFlow, domain=DOMAIN):
                                 CONF_CHARGING_CURVE: charging_curve,
                                 CONF_IDLE_CURVE: idle_curve,
                                 CONF_SET_TIME: DEFAULT_SET_TIME,
+                                CONF_CHARGE_CURRENT_A: DEFAULT_CHARGE_CURRENT_A,
                             },
                         )
                     else:
@@ -461,7 +462,7 @@ class VelotricOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_CHARGE_CURRENT_A,
                     default=self.config_entry.options.get(
-                        CONF_CHARGE_CURRENT_A, 2.0
+                        CONF_CHARGE_CURRENT_A, DEFAULT_CHARGE_CURRENT_A
                     ),
                 ): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=10.0)),
                 vol.Optional(

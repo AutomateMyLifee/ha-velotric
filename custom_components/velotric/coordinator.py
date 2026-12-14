@@ -15,7 +15,7 @@ from .const import (
     DEFAULT_CHARGING_CURVE, DEFAULT_IDLE_CURVE, CURVE_PRESETS,
     CONF_POLL_INTERVAL, CONF_VOLTAGE_SCALING,
     CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
-    CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT,
+    CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT, CONF_CHARGE_CURRENT_A,
     CONF_SET_TIME, DEFAULT_SET_TIME,
     AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set, build_frame,
 )
@@ -86,6 +86,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._charging_curve: List[List[float]] = []
         self._idle_curve: List[List[float]] = {}
         self._update_curves()
+        self._charge_current_persisted: bool = False
         # Bluetooth detection callback
         self._ble_callback_unsub = None
 
@@ -409,6 +410,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # Successful update - record timestamp
             import time
             self._last_successful_update = time.time()
+            self._persist_reported_charge_current()
             _LOGGER.debug("Poll completed in %.1fs", time.time() - poll_start)
 
         except UpdateFailed:
@@ -828,6 +830,33 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     })
                     break
         return ok
+
+    def _persist_reported_charge_current(self) -> None:
+        """Store the bike-reported max charge current in options once.
+
+        On the first successful poll, if no charge current has been
+        configured, save the value reported by the bike (2170 mA in
+        captures) as the configured amps used by the time-to-full
+        estimate. User-configured values are never overwritten.
+        """
+        if self._charge_current_persisted:
+            return
+        if CONF_CHARGE_CURRENT_A in self.entry.options:
+            self._charge_current_persisted = True
+            return
+        max_ma = (
+            self._last_charge_data.get('charge_current_max_ma')
+            if self._last_charge_data else None
+        )
+        if not max_ma:
+            return  # retry on a later poll once charge data arrives
+        self._charge_current_persisted = True
+        new_options = dict(self.entry.options)
+        new_options[CONF_CHARGE_CURRENT_A] = round(max_ma / 1000.0, 2)
+        self.hass.config_entries.async_update_entry(self.entry, options=new_options)
+        _LOGGER.debug(
+            "Stored reported max charge current %.2fA in options", max_ma / 1000.0
+        )
 
     async def async_shutdown(self):
         """Clean up on shutdown."""

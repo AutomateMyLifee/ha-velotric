@@ -9,20 +9,27 @@ Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (E
 ## Features
 
 **Battery**
-- Pack voltage & average cell voltage
-- Individual cell voltages
-- Real battery level (🔴 — not yet reverse engineered)
+- Pack voltage & average cell voltage (diagnostic sensors)
+- Individual cell voltages (Pack Voltage attributes)
+- Real battery level from the bike (selectable as "Reported Battery Level"; voltage-curve estimate stays the default while tested)
 - Battery level estimated from cell voltage curve
 - Cell voltage delta (battery health)
 
 **Status**
 - BLE connected
 - Charging active
-- Charge time remaining (🟡 estimated)
-- Actual charge current (🔴 — not yet reverse engineered)
+- Charge time remaining (estimated from SOC + reported 2.17 A max, with taper)
+- Controller temperature
+- Charge current: bike reports 2.17 A max only; live current is not transmitted
 
 **Riding**
-- Trip distance/odometer (🔴 — not yet reverse engineered)
+- Odometer (from bike status frame)
+
+**Controls**
+- Class, Assist Level, and Auto Power Off dropdowns (Device → Configuration); values are read from the bike and written back on change
+
+**Bike Settings**
+- Ride tuning (max torque, assistance, assisted start per mode) under Options → Bike settings
 
 **Firmware Versions**
 - Display
@@ -34,8 +41,8 @@ Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (E
 
 **Voltage Curve Calibration**
 - Preset curve for Velotric Tempo
-- Custom JSON curve editor (🟡 buggy behavior)
-- Calibrate at current SOC button (🟡 buggy behavior)
+- Custom JSON curve editor
+- Calibrate at current SOC button
 
 ---
 
@@ -72,8 +79,8 @@ Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (E
 Settings → Devices & Services → Velotric → Configure
 
 **Basic**
-- **Poll Interval**: Seconds between polls (default: 120)
-- **Battery Data Source**: "Tempo Voltage Curve" (estimated) or "Reported Battery Level" (bike's raw value)
+- **Poll Interval**: Seconds between polls (default: 60)
+- **Battery Data Source**: "Tempo Voltage Curve" (estimated, default) or "Reported Battery Level" (bike's actual SOC from its status frame)
 - **Voltage Curve Preset**: Tempo Voltage Curve (default)
 
 **Advanced Calibration**
