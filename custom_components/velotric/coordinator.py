@@ -792,16 +792,19 @@ class VelotricCoordinator(DataUpdateCoordinator):
             return False
 
     async def _async_open_settings_page(self, page: int, item: int) -> None:
-        """Open a settings page (a0 -> a2/a1 -> a3), as the app does
-        before writing values on that page."""
+        """Open a settings page (a0 -> a2/a1), as the app does before
+        writing values on that page.
+
+        Deliberately does NOT send a3: a3 carries a *value* for the
+        page's primary setting (page 03 = assist byte, page 05 =
+        brightness level), so echoing the page-open payload in a3
+        silently changes that setting. a0 alone only opens the page.
+        """
         if not self.ble_client:
             return
         payload = bytes([page, 0x00, item])
         await self.ble_client.send_frame(
             build_frame(0xA0, payload), wait_for_response=1.0
-        )
-        await self.ble_client.send_frame(
-            build_frame(0xA3, payload), wait_for_response=0.3
         )
 
     async def _async_send_setting(
@@ -838,10 +841,19 @@ class VelotricCoordinator(DataUpdateCoordinator):
         )
 
     async def async_set_sensor_swap(self, cadence: bool) -> bool:
-        """Set sensor swap mode via a4 payload 03 00 <1=torque|0=cadence> (page 03/00)."""
-        return await self._async_send_setting(
-            bytes([0x03, 0x00, 0 if cadence else 1]), page=0x03, item=0x00
+        """Set sensor swap mode: page-14 open (a0+a3 with value), then
+        a4 payload 03 00 <1=torque|0=cadence> exactly as captured."""
+        if not await self._async_ensure_connected():
+            return False
+        value = 0 if cadence else 1
+        page_payload = bytes([0x14, 0x00, value])
+        await self.ble_client.send_frame(
+            build_frame(0xA0, page_payload), wait_for_response=1.0
         )
+        await self.ble_client.send_frame(
+            build_frame(0xA3, page_payload), wait_for_response=0.3
+        )
+        return await self._async_send_setting(bytes([0x03, 0x00, value]))
 
     async def async_set_assist_level(self, level_byte: int) -> bool:
         """Set assist mode via a3 payload 03 00 <byte> (start-riding screen).
@@ -852,9 +864,14 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if not await self._async_ensure_connected():
             return False
         try:
+            # Capture sequence: open assist page (a0 -> a2/a1), then
+            # apply level with a3. Bare a3 without the page-open is ignored.
+            payload = bytes([0x03, 0x00, level_byte])
             await self.ble_client.send_frame(
-                build_frame(0xA3, bytes([0x03, 0x00, level_byte])),
-                wait_for_response=1.0,
+                build_frame(0xA0, payload), wait_for_response=1.0
+            )
+            await self.ble_client.send_frame(
+                build_frame(0xA3, payload), wait_for_response=1.0
             )
             return True
         except Exception:  # pylint: disable=broad-except

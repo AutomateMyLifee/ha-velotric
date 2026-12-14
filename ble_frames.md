@@ -199,7 +199,7 @@ Carries speed and an **incremental** trip-distance value (big-endian meters at p
 
 Used for display/menu settings during 21:53–22:02 in this capture. Three-step handshake:
 
-1. **Open page:** phone `a0 [page][00][item]` → bike replies `a2 [page][00][item]` (echo) + `a1 [page]` in one notification → phone `a3 [page][00][item]`.
+1. **Open page:** phone `a0 [page][00][item]` → bike replies `a2 [page][00][item]` (echo) + `a1 [page]` in one notification → phone `a3 [page][00][item]`. **Important:** `a3` carries a *value* for the page's primary setting — it is not a harmless confirm. Verified: `a3 [03,00,x]` sets assist byte x (21:55:10 → assist 5→0; 21:59:31 → 0→1; 22:01 burst → 1→0), and `a3 [05,00,5]` sets brightness to level 5 (hardware-verified side effect). Page-open preambles must therefore use `a0` only, or `a3` with the current value preserved.
    Pages seen: `03, 05, 0f, 13, 14, 17, 18`; items `00`–`05`.
 2. **Write value:** phone `a4 [id][sub][value…]` → bike replies `a6` (exact echo) + `a5 [id]` in one notification.
 3. **Confirm:** phone `a7` with the identical payload as the `a4`.
@@ -208,7 +208,7 @@ Mapped writes:
 
 - **Class:** `a4 21 00 <01|02|03>` (page `(03,01)` opened first). Status byte 59 and limit bytes 13/31 follow (class 1→24 km/h, 2→32, 3→45).
 - **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — values are km/h-scale; exact byte roles (class index vs limit vs cap) not yet isolated.
-- **Sensor swap:** `a4 03 00 <1=torque|0=cadence>` (page `(03,00)` opened before the first write in capture); status data[14] follows the written value.
+- **Sensor swap:** page `14` opened first (`a0+a3 [14,00,<val>]`), then `a4 03 00 <1=torque|0=cadence>`; status data[14] follows the written value. (An earlier draft of this doc said page `(03,00)` — that was wrong; page 03 is the assist page.)
 - Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — `01` is the auto-off timeout (values track status data[12] exactly), `21` is class, `03` is sensor swap; remaining ids (brightness etc.) need a one-change-at-a-time capture.
 
 Open questions: whether the bike requires the a0/a3 page-open before accepting a4, and `a5` status semantics (its payload is just the setting id).
