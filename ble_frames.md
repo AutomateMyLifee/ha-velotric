@@ -69,6 +69,22 @@ Correction to earlier notes: `0x19`, `0x5D` and `0x7C` are **bike→phone** fram
 
 ---
 
+## Pairing / Auth — What a New User Needs
+
+- **BLE link layer is unencrypted** in the BTSnoop capture: the Encryption Change event for the bike connection (handle 3, t=646.864) returned status `0x06` with encryption enabled = 0, and there are **zero SMP packets** in the whole capture. No bonding/LTK is needed to connect and use the `18e6` service — HA connects by MAC via ESPHome proxy without pairing. (Earlier claims of SMP passkey/OOB pairing with the binding key are not supported by this capture.)
+- **QR binding key is currently unused** by the integration and test script: the config flow extracts the MAC from the QR (or accepts a MAC directly) and stores the QR string, but auth uses one hardcoded generic `0x10` frame captured from a single bike.
+- **`0x10` payload structure:** 9 bytes = 3 triples `[type 1–5][value BE u16]`. The app sends two such frames per connection with different values; the bike ACKs each with `0x11` payload `00`. One value (`02 bb4f`) repeated across two connections; no CRC16/CRC32/XOR relationship to serial, MAC, or binding key was found for the sampled values. Type bytes at offsets 0/3/6 are always 1–5 (plaintext TLV), values look random/session-based.
+- **`0x83` response** (to `0x82`) is byte-identical on every connection: `5a 6c 6c 7e 7e 90 90 a2 a2 b4` (arithmetic pattern, step `0x12` every two bytes — likely a static device-family signature; the integration ignores it).
+- **Pre-auth data:** the bike answers a `0x70/04` status query before any `0x10` auth (2 of 3 connections in capture).
+- **Open question — does the bike validate `0x10` content?** Decisive test with the test script's `--auth-frame` option (valid XOR^0xB0 checksums):
+  - Mutated by one byte: `ca85100906d90505204e05009b860c`
+  - Fully random payload: `ca851009010203040506070809a80c`
+  
+  If ACK + queries still work, the payload is unchecked and MAC-only setup works for any Tempo. If not, the payload is key-derived and proper support needs reversing the app's derivation (APK `libapp.so` was not available in the analysis environment).
+- **Integration behavior:** sends one generic captured `0x10` frame; a missing ACK is non-fatal (queries decide success), which also makes MAC-only entries as permissive as possible.
+
+---
+
 ## Time Set (0x14) — Fully Decoded
 
 Sent on every connection, right after auth, using the phone's local date-time.

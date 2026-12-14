@@ -73,6 +73,7 @@ Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (E
 
 - Bike must be **on/charging** to connect
 - Only 1 BLE connection at a time (phone app blocks HA)
+- No Velotric app pairing required: enter the QR code or MAC from the bike display; the integration connects directly (unencrypted BLE link, generic app-level auth frame)
 
 ## Configuration Options
 

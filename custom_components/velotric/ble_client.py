@@ -235,11 +235,12 @@ class VelotricBLEClient:
             for r in responses:
                 _LOGGER.debug("  Response: %s", r)
             ack = any(f.cmd == CMD_AUTH_ACK for f in responses)
-            if not ack and i == 0:
-                _LOGGER.warning("Auth challenge ACK not received, authentication failed")
-                return False
-            if not ack and i > 0:
-                _LOGGER.warning("Auth frame %d ACK not received, continuing", i)
+            if not ack:
+                # The bike may not validate the generic auth frame content
+                # (see ble_frames.md pairing notes); continue and let the
+                # data queries decide. Also enables MAC-only entries on
+                # bikes whose challenge payload differs.
+                _LOGGER.info("Auth frame %d ACK not received, continuing", i)
             await asyncio.sleep(0.3)
         return True
 
