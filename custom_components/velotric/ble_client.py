@@ -451,10 +451,32 @@ def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
         result['speed_limit_kmh'] = data[13]
         cls = data[59] if len(data) > 59 else None
         result['class_mode'] = cls if cls in (1, 2, 3) else None
-        # Sensor swap mode: data[14] flips 1->0 after a4 (03 00 00) and
-        # 0->1 after a4 (03 00 01) in the capture; 1=torque (initial), 0=cadence
-        sensor_byte = data[14] if len(data) > 14 else None
-        result['sensor_mode'] = {1: 'torque', 0: 'cadence'}.get(sensor_byte)
+        # Sensor swap mode: data[11] flips with a0 [0F,00,x] writes in
+        # the capture (0=torque initial, 1=cadence); data[25] mirrors it.
+        # (data[14] is the sensing/auto light — see below.)
+        sensor_byte = data[11] if len(data) > 11 else None
+        result['sensor_mode'] = {0: 'torque', 1: 'cadence'}.get(sensor_byte)
+        # Sensing (auto) light: data[14] follows a4 [03,00,val] writes
+        result['auto_light'] = (
+            bool(data[14]) if len(data) > 14 and data[14] in (0, 1) else None
+        )
+        # Experience modes (1=slow, 2=smooth, 3=turbo) and throttle-sync
+        # flags: best-correlated status bytes (hardware verification
+        # pending — change on the bike display and compare).
+        result['experience_riding'] = data[47] if len(data) > 47 else None
+        result['experience_throttle'] = data[48] if len(data) > 48 else None
+        result['throttle_sync_torque'] = (
+            bool(data[24]) if len(data) > 24 and data[24] in (0, 1) else None
+        )
+        result['throttle_sync_cadence'] = (
+            bool(data[28]) if len(data) > 28 and data[28] in (0, 1) else None
+        )
+        # Speed limits (km/h): class1 pedal, class2 pedal/throttle,
+        # class3 pedal — correlated exactly with a4 [1A,class,...] writes.
+        result['speed_class1_pedal_kmh'] = data[37] if len(data) > 37 else None
+        result['speed_class2_pedal_kmh'] = data[39] if len(data) > 39 else None
+        result['speed_class2_throttle_kmh'] = data[40] if len(data) > 40 else None
+        result['speed_class3_pedal_kmh'] = data[43] if len(data) > 43 else None
         brightness = data[6] if len(data) > 6 else None
         result['brightness_level'] = (
             brightness if brightness is not None and 0 <= brightness <= 5 else None

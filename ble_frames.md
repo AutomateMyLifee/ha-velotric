@@ -157,7 +157,11 @@ Response to `0x70 04`. Frame is 71 bytes total, seq always `0x41`. Offsets below
 |---|---|---|
 | 0 (and 5, always equal) | Assist mode byte: 0=Off, 1=Eco, 3=Trail, 4=Sport, 5=Boost (2 unused; no Turbo mode) | Hardware-verified Dec 2026 (Sport/Boost corrected from an earlier capture-based guess) |
 | 12 | Timeout setting, values ∈ {0,5,10,30,60} | 60 matches raw-log `auto-power-off:60min` default; exact semantics (auto-off vs backlight) unconfirmed |
-| 14 | Sensor swap mode: 1=torque, 0=cadence | Flips 1→0 right after `a4 03 00 00` and 0→1 right after `a4 03 00 01` in capture |
+| 11 | Sensor swap mode: 0=torque, 1=cadence | Flips with a0 `[0F,00,x]` writes in capture (data[25] mirrors); write via sendControlCmd item 0x0F |
+| 14 | Sensing (auto) light: 1=on, 0=off | Follows a4 `[03,00,val]` writes (sendSettingCmd item 3) |
+| 47 / 48 | Experience riding / throttle: 1=slow, 2=smooth, 3=turbo (best-guess mapping, unverified) | Values cycle 1–3 during capture session |
+| 24 / 28 | Throttle sync torque / cadence flags (best-guess, unverified) | Flip together twice in capture |
+| 37 / 39 / 40 / 43 | Speed limits km/h: class1 pedal / class2 pedal / class2 throttle / class3 pedal | Track a4 `[1A,class,...]` write values exactly |
 | 6 | Brightness level 0–5 | Equals the a3 page-05 value after every write (5→4→3→2→1→0 sequence in capture) |
 | 13 (and 31, always equal) | Speed limit km/h | 24/32/45 track class (15/20/28 mph) and max-speed changes |
 | **18** | **Real battery %** | 77 at connect → 76 at 21:58:52 → 77 after charging; matches procedures log exactly |
@@ -205,7 +209,7 @@ Mapped writes:
 
 - **Class:** `a4 21 00 <01|02|03>` (page `(03,01)` opened first). Status byte 59 and limit bytes 13/31 follow (class 1→24 km/h, 2→32, 3→45).
 - **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — values are km/h-scale; exact byte roles (class index vs limit vs cap) not yet isolated.
-- **Sensor swap (current app, blutter-verified):** `sendControlCmd(item=0x0F, value)` = a0 frame `[0F, value_lo, value_hi]` (little-endian 2-byte value via `decimalToUint8List`; 1=torque, 0=cadence), expecting a2 reply; the app's receive handler auto-echoes the a2 payload back as a3 (`replyMsg`). Capture-era app instead used page-14 a0/a3 + a4 `[03 00 val]` with status data[14] following — the write path changed between app versions. Status data[14] remains the read-back candidate.
+- **Sensor swap (current app, blutter-verified):** `sendControlCmd(item=0x0F, value)` = a0 frame `[0F, 00, value]` (BE16 via `decimalToUint8List` + `reversed()`; 1=cadence, 0=torque per capture correlation with status data[11]), expecting a2 reply; the app's receive handler auto-echoes the a2 payload back as a3 (`replyMsg`). Capture-era app used page-14 a0/a3 + a4 `[03 00 val]` (that a4 item 3 is actually the sensing light). Other sendControlCmd items: experience riding 0x17, experience throttle 0x18, throttle-sync torque 0x13, throttle-sync cadence 0x14 (values 1/2/3 = slow/smooth/turbo for experience, 0/1 off/on for sync). Speed limits via sendClassLimitSetting: a4 `[1A, class, X, Y]` — class2: X=pedal km/h, Y=throttle km/h; class1/3: X=0xFF, Y=pedal km/h.
 - **Write path (app code):** settings writes are a single a4 frame via `sendSettingCmdValues(item, values)` — **no page-open preamble**. `a0` also carries values (hardware-verified: `a0 [03,00,x]` sets assist instantly, `a0 [05,00,5]` sets brightness 5), so preambles silently change those settings. Receive handler auto-replies: a2→a3 echo, a6→a7 echo (`replyMsg`); a5 status 200 (0xC8) = success.
 - **Brightness:** page 05 primary setting via `a3 [05,00,<level 0-5>]` (a0+a3 pair as captured); status data[6] reads back the level (0 = Auto).
 - Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — `01` is the auto-off timeout (values track status data[12] exactly), `21` is class, `03` is sensor swap; remaining ids (brightness etc.) need a one-change-at-a-time capture.

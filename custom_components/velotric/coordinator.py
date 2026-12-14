@@ -365,10 +365,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # other queries succeeded this poll.
             expected_cmd = {
                 "battery": 0x73, "riding": 0x73, "charge": 0x73,
-                "battery_detail": 0x73, "status": 0x71,
+                "battery_detail": 0x73, "status": 0x71, "ride_tuning": 0x81,
             }
             any_success = False
-            for sub_cmd_key in ["battery", "status", "riding", "charge", "battery_detail"]:
+            for sub_cmd_key in ["battery", "status", "riding", "charge", "battery_detail", "ride_tuning"]:
                 frames = await self.ble_client.query(sub_cmd_key)
                 if not frames or not any(f.cmd == expected_cmd[sub_cmd_key] for f in frames):
                     _LOGGER.info("No valid response for %s query", sub_cmd_key)
@@ -492,6 +492,16 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         found = True
             if not found:
                 _LOGGER.info("No status response frame (cmd 0x71), retrying next poll")
+        elif sub_cmd == "ride_tuning":
+            found = False
+            for frame in frames:
+                if frame.cmd == 0x81:
+                    parsed = parse_ride_tuning_response(frame)
+                    if parsed.get('entries'):
+                        self._ride_tuning_data = parsed['entries']
+                        found = True
+            if not found:
+                _LOGGER.info("No ride tuning response frame (cmd 0x81), retrying next poll")
         elif sub_cmd == "battery_detail":
             found = False
             for frame in frames:
@@ -683,6 +693,15 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "speed_limit_kmh": status.get('speed_limit_kmh') if status else None,
             "auto_off_minutes": status.get('timeout_minutes') if status else None,
             "sensor_swap_mode": status.get('sensor_mode') if status else None,
+            "auto_light": status.get('auto_light') if status else None,
+            "experience_riding": status.get('experience_riding') if status else None,
+            "experience_throttle": status.get('experience_throttle') if status else None,
+            "throttle_sync_torque": status.get('throttle_sync_torque') if status else None,
+            "throttle_sync_cadence": status.get('throttle_sync_cadence') if status else None,
+            "speed_class1_pedal_kmh": status.get('speed_class1_pedal_kmh') if status else None,
+            "speed_class2_pedal_kmh": status.get('speed_class2_pedal_kmh') if status else None,
+            "speed_class2_throttle_kmh": status.get('speed_class2_throttle_kmh') if status else None,
+            "speed_class3_pedal_kmh": status.get('speed_class3_pedal_kmh') if status else None,
             "brightness_level": status.get('brightness_level') if status else None,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
@@ -753,6 +772,15 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "speed_limit_kmh": None,
             "auto_off_minutes": None,
             "sensor_swap_mode": None,
+            "auto_light": None,
+            "experience_riding": None,
+            "experience_throttle": None,
+            "throttle_sync_torque": None,
+            "throttle_sync_cadence": None,
+            "speed_class1_pedal_kmh": None,
+            "speed_class2_pedal_kmh": None,
+            "speed_class2_throttle_kmh": None,
+            "speed_class3_pedal_kmh": None,
             "brightness_level": None,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
@@ -828,19 +856,18 @@ class VelotricCoordinator(DataUpdateCoordinator):
         """Set auto power-off timeout via a4 payload 01 00 <minutes> (no preamble)."""
         return await self._async_send_setting(bytes([0x01, 0x00, minutes]))
 
-    async def async_set_sensor_swap(self, cadence: bool) -> bool:
-        """Set sensor swap mode via the app's sendControlCmd(0x0F, value):
-        a0 frame [0F, value_lo, value_hi] (little-endian 2-byte value;
-        1=torque, 0=cadence), expecting an a2 reply, then echo the a2
-        payload back with a3 (the app's replyMsg auto-reply)."""
+    async def _async_send_control(self, item: int, value: int) -> bool:
+        """sendControlCmd(item, value) as in the app: a0 frame
+        [item, BE16(value)] (decimalToUint8List reversed => big-endian),
+        wait for a2 reply, then echo the a2 payload back with a3
+        (the app's replyMsg auto-reply)."""
         if not await self._async_ensure_connected():
             return False
-        value = 0 if cadence else 1
         try:
             responses = await self.ble_client.send_frame(
                 build_frame(
                     0xA0,
-                    bytes([0x0F, value & 0xFF, (value >> 8) & 0xFF]),
+                    bytes([item, (value >> 8) & 0xFF, value & 0xFF]),
                 ),
                 wait_for_response=2.0,
                 stop_on_cmd=0xA2,
@@ -854,6 +881,48 @@ class VelotricCoordinator(DataUpdateCoordinator):
             return True
         except Exception:  # pylint: disable=broad-except
             return False
+
+    async def async_set_sensor_swap(self, cadence: bool) -> bool:
+        """Set sensor swap mode via sendControlCmd(0x0F, value):
+        1=cadence, 0=torque (capture correlation with status data[11])."""
+        return await self._async_send_control(0x0F, 1 if cadence else 0)
+
+    async def async_set_experience_riding(self, value: int) -> bool:
+        """Experience riding mode 1=slow, 2=smooth, 3=turbo (item 0x17)."""
+        return await self._async_send_control(0x17, int(value))
+
+    async def async_set_experience_throttle(self, value: int) -> bool:
+        """Experience throttle mode 1=slow, 2=smooth, 3=turbo (item 0x18)."""
+        return await self._async_send_control(0x18, int(value))
+
+    async def async_set_throttle_sync_torque(self, on: bool) -> bool:
+        """Throttle sync torque mode on/off (item 0x13)."""
+        return await self._async_send_control(0x13, 1 if on else 0)
+
+    async def async_set_throttle_sync_cadence(self, on: bool) -> bool:
+        """Throttle sync cadence mode on/off (item 0x14)."""
+        return await self._async_send_control(0x14, 1 if on else 0)
+
+    async def async_set_auto_light(self, on: bool) -> bool:
+        """Sensing (auto) light on/off via sendSettingCmd(3, value):
+        a4 payload [03, 00, <1=on|0=off>] (BE16 value)."""
+        return await self._async_send_setting(
+            bytes([0x03, 0x00, 1 if on else 0])
+        )
+
+    async def async_set_speed_limit_class(
+        self, class_no: int, pedal_kmh: int, throttle_kmh: int | None = None
+    ) -> bool:
+        """Set speed limits for a class via a4 [0x1A, class, X, Y]:
+        class 2 uses X=pedal, Y=throttle; classes 1/3 use X=0xFF
+        (unused) and Y=pedal (sendClassLimitSetting wire format)."""
+        if class_no == 2:
+            payload = bytes(
+                [0x1A, 2, pedal_kmh & 0xFF, (throttle_kmh or 0) & 0xFF]
+            )
+        else:
+            payload = bytes([0x1A, class_no, 0xFF, pedal_kmh & 0xFF])
+        return await self._async_send_setting(payload)
 
     async def async_set_brightness(self, level: int) -> bool:
         """Set display brightness level (0-5) via page-05 a0+a3 sequence."""
