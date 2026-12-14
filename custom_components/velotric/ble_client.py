@@ -182,7 +182,7 @@ class VelotricBLEClient:
         for frame in frames:
             if self._notification_callback:
                 asyncio.create_task(self._notification_callback(frame))
-            if frame.cmd in (CMD_AUTH_ACK, CMD_RESPONSE, 0x19, 0x83, 0x73, 0x51, 0x81, 0x15, 0x7C, 0x7D):
+            if frame.cmd in (CMD_AUTH_ACK, CMD_RESPONSE, 0x19, 0x83, 0x73, 0x51, 0x81, 0x15, 0x71, 0xA1, 0xA2, 0xA5, 0xA6, 0xAD, 0x7C, 0x7D):
                 try:
                     self._response_queue.put_nowait(frame)
                 except asyncio.QueueFull:
@@ -404,3 +404,50 @@ def parse_firmware_response(frame: VelotricFrame) -> Dict[str, Any]:
         return {'firmware_strings': versions, 'raw': frame.payload.hex()}
     except:
         return {'raw': frame.payload.hex()}
+
+def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
+    """Parse CMD 0x71 status response (sub 04 = long status frame).
+
+    From captures/btsnoop_hci_full.log: data[18] is the real battery SOC %
+    (tracks the bike display; the 0x73 sub02 SOC byte is always 100),
+    data[20:24] is the odometer as big-endian u32 in 100 m units,
+    data[0] is the assist mode index, data[59] is the class (1-3),
+    data[13] is the current speed limit in km/h, data[12] is the
+    auto-power-off timeout in minutes.
+    """
+    if frame.cmd != 0x71 or not frame.payload:
+        return {}
+    sub_cmd = frame.payload[0]
+    data = frame.payload[1:]
+    result = {"sub_cmd": sub_cmd, "raw": data.hex()}
+    if sub_cmd == 0x04 and len(data) >= 24:
+        soc = data[18]
+        result['soc_actual'] = soc if 0 <= soc <= 100 else None
+        result['odometer_km'] = round(int.from_bytes(data[20:24], 'big') / 10.0, 1)
+        result['assist_mode'] = data[0]
+        result['timeout_minutes'] = data[12]
+        result['speed_limit_kmh'] = data[13]
+        cls = data[59] if len(data) > 59 else None
+        result['class_mode'] = cls if cls in (1, 2, 3) else None
+    return result
+
+
+def parse_ride_tuning_response(frame: VelotricFrame) -> Dict[str, Any]:
+    """Parse CMD 0x81 ride-tuning response.
+
+    Payload is 5 entries x 6 bytes:
+    [id][max_torque%][assistance%][assisted_start][00][p3]
+    """
+    if frame.cmd != 0x81:
+        return {}
+    entries = []
+    p = frame.payload
+    for i in range(0, len(p) - 5, 6):
+        entries.append({
+            "id": p[i],
+            "max_torque": p[i + 1],
+            "assistance": p[i + 2],
+            "assisted_start": p[i + 3],
+            "p3": p[i + 5],
+        })
+    return {"entries": entries, "raw": p.hex()}

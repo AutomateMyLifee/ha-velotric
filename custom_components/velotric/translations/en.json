@@ -19,6 +19,14 @@
     "step": {
       "init": {
         "title": "Velotric Options",
+        "description": "Choose which settings to configure.",
+        "menu_options": {
+          "general": "General settings",
+          "bike": "Bike settings (ride tuning)"
+        }
+      },
+      "general": {
+        "title": "General Settings",
         "description": "Configure polling interval, battery data source, voltage curves, and offline timeout.",
         "data": {
           "poll_interval": "Poll Interval (seconds)",
@@ -40,11 +48,30 @@
           "avg_cell_voltage": "Current Avg Cell Voltage (V)",
           "is_charging": "Currently Charging"
         }
+      },
+      "bike": {
+        "title": "Bike Ride Tuning",
+        "description": "Ride tuning values are read from and written to the bike. The bike must be on and connected.",
+        "data": {
+          "eco_max_torque": "Eco Max Torque (%)",
+          "eco_assistance": "Eco Assistance (%)",
+          "eco_assisted_start": "Eco Assisted Start",
+          "trail_max_torque": "Trail Max Torque (%)",
+          "trail_assistance": "Trail Assistance (%)",
+          "trail_assisted_start": "Trail Assisted Start",
+          "sport_max_torque": "Sport Max Torque (%)",
+          "sport_assistance": "Sport Assistance (%)",
+          "sport_assisted_start": "Sport Assisted Start",
+          "boost_max_torque": "Boost Max Torque (%)",
+          "boost_assistance": "Boost Assistance (%)",
+          "boost_assisted_start": "Boost Assisted Start"
+        }
       }
     },
     "error": {
       "invalid_json": "Enter valid JSON.",
-      "calibration_failed": "Calibration failed. Check logs for details."
+      "calibration_failed": "Calibration failed. Check logs for details.",
+      "bike_offline": "Bike is offline. Turn the bike on, wait for it to connect, and try again."
     }
   },
   "selector": {

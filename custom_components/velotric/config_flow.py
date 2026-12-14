@@ -171,7 +171,15 @@ class VelotricOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage the options."""
+        """Show the options submenu."""
+        return self.async_show_menu(
+            step_id="init", menu_options=["general", "bike"]
+        )
+
+    async def async_step_general(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage the general (integration) options."""
         if user_input is not None:
             # Check if user wants to calibrate
             if user_input.get("calibrate"):
@@ -187,7 +195,7 @@ class VelotricOptionsFlow(OptionsFlow):
                         json.loads(user_input[field])
                     except json.JSONDecodeError:
                         return self.async_show_form(
-                            step_id="init",
+                            step_id="general",
                             data_schema=self._build_schema(),
                             errors={field: "invalid_json"},
                         )
@@ -195,7 +203,7 @@ class VelotricOptionsFlow(OptionsFlow):
             return self.async_create_entry(title="", data=options)
 
         return self.async_show_form(
-            step_id="init",
+            step_id="general",
             data_schema=self._build_schema(),
         )
 
@@ -273,6 +281,71 @@ class VelotricOptionsFlow(OptionsFlow):
                 "charging_status": "Charging" if is_charging else "Idle",
             },
         )
+
+    async def async_step_bike(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage bike ride-tuning settings (stored on the bike itself)."""
+        coordinator = self.hass.data[DOMAIN].get(self.config_entry.entry_id)
+        entries: dict[int, dict[str, Any]] = {}
+        if coordinator is not None:
+            try:
+                tuning = await coordinator.async_get_ride_tuning()
+            except Exception:  # pylint: disable=broad-except
+                tuning = coordinator.ride_tuning_data
+            entries = {e["id"]: e for e in (tuning or [])}
+
+        modes = [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]
+
+        if user_input is not None:
+            if coordinator is None or not coordinator.is_online:
+                return self.async_show_form(
+                    step_id="bike",
+                    data_schema=self._build_bike_schema(entries),
+                    errors={"base": "bike_offline"},
+                )
+            for prefix, mode_id in modes:
+                values = (
+                    user_input[f"{prefix}_max_torque"],
+                    user_input[f"{prefix}_assistance"],
+                    user_input[f"{prefix}_assisted_start"],
+                )
+                cur = entries.get(mode_id)
+                if cur is None or (
+                    cur["max_torque"],
+                    cur["assistance"],
+                    cur["assisted_start"],
+                ) != values:
+                    await coordinator.async_set_ride_tuning_entry(mode_id, *values)
+            await coordinator.async_request_refresh()
+            # Ride tuning lives on the bike; keep integration options unchanged
+            return self.async_create_entry(
+                title="", data=dict(self.config_entry.options)
+            )
+
+        return self.async_show_form(
+            step_id="bike",
+            data_schema=self._build_bike_schema(entries),
+        )
+
+    def _build_bike_schema(
+        self, entries: dict[int, dict[str, Any]]
+    ) -> vol.Schema:
+        """Build the ride-tuning schema with current bike values."""
+        schema: dict[Any, Any] = {}
+        percent = vol.All(vol.Coerce(int), vol.Range(min=0, max=100))
+        for prefix, mode_id in [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]:
+            cur = entries.get(mode_id, {})
+            schema[vol.Optional(
+                f"{prefix}_max_torque", default=cur.get("max_torque", 0)
+            )] = percent
+            schema[vol.Optional(
+                f"{prefix}_assistance", default=cur.get("assistance", 0)
+            )] = percent
+            schema[vol.Optional(
+                f"{prefix}_assisted_start", default=cur.get("assisted_start", 0)
+            )] = vol.All(vol.Coerce(int), vol.Range(min=0, max=10))
+        return vol.Schema(schema)
 
     def _adjust_curve_at_voltage(self, curve: list[list[float]], voltage: float, target_soc: int) -> list[list[float]]:
         """Adjust curve so that given voltage maps to target SOC using linear interpolation."""

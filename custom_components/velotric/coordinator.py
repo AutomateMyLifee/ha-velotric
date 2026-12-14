@@ -17,11 +17,12 @@ from .const import (
     CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT,
     CONF_SET_TIME, DEFAULT_SET_TIME,
-    AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set,
+    AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set, build_frame,
 )
 from .ble_client import (
     VelotricBLEClient, VelotricFrame,
     parse_battery_response, parse_firmware_response,
+    parse_status_response, parse_ride_tuning_response,
     estimate_soc_from_voltage,
 )
 
@@ -70,6 +71,8 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._last_charge_data: Dict[str, Any] = {}
         self._last_battery_detail_data: Dict[str, Any] = {}
         self._firmware_data: Dict[str, Any] = {}
+        self._last_status_data: Dict[str, Any] = {}
+        self._ride_tuning_data: List[Dict[str, Any]] = []
         # Track firmware query time (only re-query after X minutes offline)
         self._firmware_last_updated: Optional[float] = None
         self._firmware_query_interval: int = 300  # 5 minutes
@@ -79,6 +82,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._raw_charge_frame: Optional[str] = None
         self._raw_battery_detail_frame: Optional[str] = None
         self._raw_firmware_frame: Optional[str] = None
+        self._raw_status_frame: Optional[str] = None
         self._charging_curve: List[List[float]] = []
         self._idle_curve: List[List[float]] = {}
         self._update_curves()
@@ -176,6 +180,16 @@ class VelotricCoordinator(DataUpdateCoordinator):
     def firmware_data(self) -> Dict[str, Any]:
         """Return firmware data (for per-sensor updates)."""
         return self._firmware_data
+
+    @property
+    def status_data(self) -> Dict[str, Any]:
+        """Return last status (0x71 sub04) data."""
+        return self._last_status_data
+
+    @property
+    def ride_tuning_data(self) -> List[Dict[str, Any]]:
+        """Return cached ride-tuning entries (0x81)."""
+        return self._ride_tuning_data
 
     def _estimate_soc(self, avg_cell_v: float, is_charging: bool) -> int:
         """Estimate SOC from voltage using configured curves with linear interpolation."""
@@ -338,7 +352,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             # The bike responds to each query with a specific sub-cmd in the 0x73 response
             # Parallel queries share the same notification queue and responses get interleaved
             query_failed = False
-            for sub_cmd_key in ["battery", "riding", "charge", "battery_detail"]:
+            for sub_cmd_key in ["battery", "riding", "charge", "battery_detail", "status"]:
                 frames = await self.ble_client.query(sub_cmd_key)
                 # Check if we got valid responses
                 if not frames or not any(f.cmd == 0x73 for f in frames):
@@ -451,6 +465,17 @@ class VelotricCoordinator(DataUpdateCoordinator):
                         found = True
             if not found:
                 _LOGGER.info("No riding response frame (cmd 0x73), retrying next poll")
+        elif sub_cmd == "status":
+            found = False
+            for frame in frames:
+                if frame.cmd == 0x71:
+                    parsed = parse_status_response(frame)
+                    if parsed.get('sub_cmd') == 0x04 and parsed.get('soc_actual') is not None:
+                        self._last_status_data = parsed
+                        self._raw_status_frame = frame.payload.hex().upper()
+                        found = True
+            if not found:
+                _LOGGER.info("No status response frame (cmd 0x71), retrying next poll")
         elif sub_cmd == "battery_detail":
             found = False
             for frame in frames:
@@ -471,6 +496,8 @@ class VelotricCoordinator(DataUpdateCoordinator):
         await self._fetch_riding()
         await self._fetch_battery_detail()
         await self._fetch_firmware()
+        await self._fetch_status()
+        await self._fetch_ride_tuning()
     
     async def _fetch_battery(self):
         """Fetch battery data."""
@@ -583,12 +610,40 @@ class VelotricCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Failed to fetch firmware: %s", e)
             raise UpdateFailed(f"Firmware fetch failed: {e}")
     
+    async def _fetch_status(self):
+        """Fetch long status frame (0x70 sub04: real SOC, odometer, assist, class)."""
+        frames = await self.ble_client.query("status")
+        if not frames:
+            raise UpdateFailed("No response to status query")
+        for frame in frames:
+            if frame.cmd == 0x71:
+                parsed = parse_status_response(frame)
+                if parsed.get('sub_cmd') == 0x04 and parsed.get('soc_actual') is not None:
+                    self._last_status_data = parsed
+                    self._raw_status_frame = frame.payload.hex().upper()
+                    return
+        raise UpdateFailed("No valid status response frame (cmd 0x71)")
+
+    async def _fetch_ride_tuning(self):
+        """Fetch ride-tuning table (0x80 -> 0x81)."""
+        frames = await self.ble_client.query("ride_tuning")
+        if not frames:
+            raise UpdateFailed("No response to ride tuning query")
+        for frame in frames:
+            if frame.cmd == 0x81:
+                parsed = parse_ride_tuning_response(frame)
+                if parsed.get('entries'):
+                    self._ride_tuning_data = parsed['entries']
+                    return
+        raise UpdateFailed("No valid ride tuning response frame (cmd 0x81)")
+
     def _build_state(self) -> Dict[str, Any]:
         """Build the complete state dictionary."""
         battery = self._last_battery_data
         charge = self._last_charge_data
         riding = self._last_riding_data
         firmware = self._firmware_data
+        status = self._last_status_data
 
         # Build firmware versions dict from raw strings
         firmware_versions = {}
@@ -604,7 +659,14 @@ class VelotricCoordinator(DataUpdateCoordinator):
 
         # Build state from available data (progressive updates as data arrives)
         state = {
-            "battery_reported": battery.get('soc_percent_reported', 0) if battery else 0,
+            "battery_reported": (status.get('soc_actual') if status and status.get('soc_actual') is not None else (battery.get('soc_percent_reported', 0) if battery else 0)),
+            "battery_soc_actual": status.get('soc_actual') if status else None,
+            "odometer_km": status.get('odometer_km') if status else None,
+            "assist_mode": status.get('assist_mode') if status else None,
+            "class_mode": status.get('class_mode') if status else None,
+            "speed_limit_kmh": status.get('speed_limit_kmh') if status else None,
+            "auto_off_minutes": status.get('timeout_minutes') if status else None,
+            "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": battery.get('pack_voltage', 0) if battery else 0,
             "cell_voltages": battery.get('cell_voltages', []) if battery else [],
@@ -626,6 +688,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "raw_charge_frame": self._raw_charge_frame,
             "raw_battery_detail_frame": self._raw_battery_detail_frame,
             "raw_firmware_frame": self._raw_firmware_frame,
+            "raw_status_frame": self._raw_status_frame,
         }
 
         # Process battery data if available
@@ -663,6 +726,13 @@ class VelotricCoordinator(DataUpdateCoordinator):
         # Return empty dict to trigger re-fetch, or return minimal state
         return {
             "battery_reported": 0,
+            "battery_soc_actual": None,
+            "odometer_km": None,
+            "assist_mode": None,
+            "class_mode": None,
+            "speed_limit_kmh": None,
+            "auto_off_minutes": None,
+            "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": 0,
             "cell_voltages": [],
@@ -685,6 +755,76 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "raw_firmware_frame": self._raw_firmware_frame,
         }
     
+    async def async_get_ride_tuning(self, force: bool = False) -> List[Dict[str, Any]]:
+        """Return ride-tuning entries, fetching from the bike if needed."""
+        if self._ride_tuning_data and not force:
+            return self._ride_tuning_data
+        if self._connected and self.ble_client:
+            try:
+                await self._fetch_ride_tuning()
+            except UpdateFailed:
+                _LOGGER.info("Ride tuning fetch failed; using cache")
+        return self._ride_tuning_data
+
+    async def _async_send_setting(self, payload: bytes) -> bool:
+        """Send a menu setting via the a4/a6/a7 handshake.
+
+        a4 = write request, bike replies a6 (echo) + a5 (id), then the app
+        confirms with a7 carrying the same payload (captured protocol).
+        """
+        if not self._connected or not self.ble_client:
+            return False
+        responses = await self.ble_client.send_frame(
+            build_frame(0xA4, payload), wait_for_response=2.0
+        )
+        ok = any(f.cmd == 0xA6 for f in responses)
+        await self.ble_client.send_frame(
+            build_frame(0xA7, payload), wait_for_response=0.5
+        )
+        return ok
+
+    async def async_set_class(self, class_mode: int) -> bool:
+        """Set bike class (1-3) via a4 payload 21 00 <class>."""
+        return await self._async_send_setting(bytes([0x21, 0x00, class_mode]))
+
+    async def async_set_auto_off(self, minutes: int) -> bool:
+        """Set auto power-off timeout via a4 payload 01 00 <minutes>."""
+        return await self._async_send_setting(bytes([0x01, 0x00, minutes]))
+
+    async def async_set_assist_level(self, level: int) -> bool:
+        """Set assist level via a3 payload 03 00 <level> (start-riding screen)."""
+        if not self._connected or not self.ble_client:
+            return False
+        try:
+            await self.ble_client.send_frame(
+                build_frame(0xA3, bytes([0x03, 0x00, level])), wait_for_response=1.0
+            )
+            return True
+        except Exception:  # pylint: disable=broad-except
+            return False
+
+    async def async_set_ride_tuning_entry(
+        self, entry_id: int, max_torque: int, assistance: int, assisted_start: int
+    ) -> bool:
+        """Write one ride-tuning entry via 0xac; bike acks with 0xad."""
+        if not self._connected or not self.ble_client:
+            return False
+        payload = bytes([entry_id, max_torque, assistance, assisted_start])
+        responses = await self.ble_client.send_frame(
+            build_frame(0xAC, payload), wait_for_response=1.5
+        )
+        ok = any(f.cmd == 0xAD for f in responses)
+        if ok:
+            for entry in self._ride_tuning_data:
+                if entry.get("id") == entry_id:
+                    entry.update({
+                        "max_torque": max_torque,
+                        "assistance": assistance,
+                        "assisted_start": assisted_start,
+                    })
+                    break
+        return ok
+
     async def async_shutdown(self):
         """Clean up on shutdown."""
         if self._ble_callback_unsub:

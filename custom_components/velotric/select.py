@@ -1,0 +1,109 @@
+"""Select entities for Velotric E-Bike controls.
+
+Dropdowns are set from the bike's current values via the 0x71 status
+frame and write back to the bike when changed (menu-setting handshake
+a4/a6/a7, or a3 for assist level). See ble_frames.md.
+"""
+
+import logging
+from typing import Any
+
+from homeassistant.components.select import SelectEntity
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN, ASSIST_MODE_LABELS
+from .coordinator import VelotricCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+CLASS_OPTIONS = ["Class 1", "Class 2", "Class 3"]
+AUTO_OFF_OPTIONS = ["0 minutes", "5 minutes", "10 minutes", "30 minutes", "60 minutes"]
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    """Set up Velotric select entities."""
+    coordinator: VelotricCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities([
+        VelotricSelect(coordinator, "class"),
+        VelotricSelect(coordinator, "assist"),
+        VelotricSelect(coordinator, "auto_off"),
+    ])
+
+
+class VelotricSelect(CoordinatorEntity, SelectEntity):
+    """Dropdown control backed by a bike setting."""
+
+    def __init__(self, coordinator: "VelotricCoordinator", key: str):
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_unique_id = f"{coordinator.mac}_{key}"
+        self._attr_entity_category = EntityCategory.CONFIG
+
+        if key == "class":
+            self._attr_name = "Class"
+            self._attr_icon = "mdi:flag-outline"
+            self._attr_options = CLASS_OPTIONS
+        elif key == "assist":
+            self._attr_name = "Assist Level"
+            self._attr_icon = "mdi:gauge"
+            self._attr_options = list(ASSIST_MODE_LABELS)
+        elif key == "auto_off":
+            self._attr_name = "Auto Power Off"
+            self._attr_icon = "mdi:timer-off-outline"
+            self._attr_options = AUTO_OFF_OPTIONS
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self.coordinator.mac)},
+            name=self.coordinator.entry.title,
+            manufacturer="Velotric",
+            model="Tempo",
+        )
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success
+
+    @property
+    def current_option(self) -> str | None:
+        data = self.coordinator.data or {}
+        if self._key == "class":
+            value = data.get("class_mode")
+            option = f"Class {value}"
+            return option if option in self._attr_options else None
+        if self._key == "assist":
+            value = data.get("assist_mode")
+            if isinstance(value, int) and 0 <= value < len(ASSIST_MODE_LABELS):
+                return ASSIST_MODE_LABELS[value]
+            return None
+        if self._key == "auto_off":
+            option = f"{data.get('auto_off_minutes')} minutes"
+            return option if option in self._attr_options else None
+        return None
+
+    async def async_select_option(self, option: str) -> None:
+        coordinator = self.coordinator
+        try:
+            if self._key == "class":
+                ok = await coordinator.async_set_class(int(option.split()[-1]))
+            elif self._key == "assist":
+                ok = await coordinator.async_set_assist_level(
+                    ASSIST_MODE_LABELS.index(option)
+                )
+            elif self._key == "auto_off":
+                ok = await coordinator.async_set_auto_off(int(option.split()[0]))
+            else:
+                ok = False
+        except Exception as ex:  # pylint: disable=broad-except
+            raise HomeAssistantError(
+                "Failed to send setting to bike"
+            ) from ex
+
+        if not ok:
+            raise HomeAssistantError(
+                "Failed to send setting to bike (bike may be offline)"
+            )
+        await coordinator.async_request_refresh()

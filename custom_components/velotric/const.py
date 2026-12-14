@@ -48,6 +48,25 @@ CMD_FIRMWARE_RESP = 0x51
 CMD_CHARGE_STATUS = 0x04
 CMD_HEARTBEAT_1 = 0x7C
 CMD_HEARTBEAT_2 = 0x7D
+CMD_STATUS = 0x70
+CMD_STATUS_RESP = 0x71
+CMD_RIDE_TUNING = 0x80
+CMD_RIDE_TUNING_RESP = 0x81
+CMD_SETTING_PAGE_OPEN = 0xA0
+CMD_SETTING_ASSIST = 0xA3
+CMD_SETTING_WRITE = 0xA4
+CMD_SETTING_WRITE_ACK = 0xA6
+CMD_SETTING_CONFIRM = 0xA7
+CMD_RIDE_TUNING_WRITE = 0xAC
+CMD_RIDE_TUNING_ACK = 0xAD
+
+# Assist mode labels indexed by status-frame byte (data[0]).
+# Mapping decoded from captures/btsnoop_hci_full.log; "Turbo"=4 and
+# "Off"=5 are provisional pending on-bike verification.
+ASSIST_MODE_LABELS = ["Eco", "Trail", "Sport", "Boost", "Turbo", "Off"]
+
+# Ride tuning entry ids by mode name (from 0x81 table)
+RIDE_TUNING_MODES = {"eco": 1, "trail": 3, "sport": 4, "boost": 5}
 
 # Query sub-commands
 QUERY_BATTERY = 0x02
@@ -132,6 +151,9 @@ QUERY_FRAMES = {
     "charge": bytes.fromhex("CA 85 72 01 04 C7 0C"),
     "firmware": bytes.fromhex("CA 85 50 01 00 E1 0C"),
 }
+# Status (0x70 sub=04) and ride-tuning (0x80) queries via generic builder
+QUERY_FRAMES["status"] = build_frame(CMD_STATUS, bytes([0x04]))
+QUERY_FRAMES["ride_tuning"] = build_frame(CMD_RIDE_TUNING, bytes([0x00]))
 
 # Battery chemistry: 10S Li-ion NMC (36V nominal, 10.14Ah, 374Wh)
 # Per-cell voltage vs SOC reference (room temp, 25C):
@@ -228,6 +250,18 @@ SENSOR_TYPES = {
         "unit": "km",
         "icon": "mdi:road",
         "device_class": "distance",
+    },
+    "odometer": {
+        "name": "Odometer",
+        "unit": "km",
+        "icon": "mdi:counter",
+        "device_class": "distance",
+    },
+    "speed_limit": {
+        "name": "Speed Limit",
+        "unit": "kmh",
+        "icon": "mdi:speedometer",
+        "device_class": "speed",
     },
     "charge_time_to_full": {
         "name": "Time to Full Charge",

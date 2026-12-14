@@ -24,6 +24,7 @@ from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfLength,
     UnitOfTime,
+    UnitOfSpeed,
 )
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -79,6 +80,7 @@ async def async_setup_entry(
     for sensor_key in [
         "delta_voltage",
         "charge_time_to_full",
+        "odometer",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -87,6 +89,7 @@ async def async_setup_entry(
     for sensor_key in [
         "pack_voltage",
         "avg_cell_voltage",
+        "speed_limit",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -139,8 +142,9 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         battery_source = self.coordinator.entry.options.get("battery_data_source", "curve")
 
         if battery_source == "reported":
-            # Use reported battery level from bike
-            return _safe_get(self.coordinator.data, "battery_reported", 0)
+            # Use the bike's actual reported SOC (0x71 status frame).
+            # Unknown (None) until a status frame has been received.
+            return _safe_get(self.coordinator.data, "battery_soc_actual")
         else:
             # Use estimated from voltage curve (default)
             return self.coordinator._estimate_soc(
@@ -199,13 +203,16 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         battery_source = self.coordinator.entry.options.get("battery_data_source", "curve")
         attrs["data_source"] = "Reported" if battery_source == "reported" else "Voltage Curve"
 
-        if battery_source == "reported":
+        # Always expose both values for comparison: reported = bike's own
+        # SOC from the status frame, estimated = voltage-curve estimate.
+        actual_soc = _safe_get(data, "battery_soc_actual")
+        if actual_soc is not None:
+            attrs["reported_soc"] = actual_soc
+        avg_v = _safe_get(data, "avg_cell_voltage", 0)
+        if avg_v is not None and 2.0 <= avg_v <= 5.0:
             attrs["estimated_soc"] = self.coordinator._estimate_soc(
-                _safe_get(data, "avg_cell_voltage", 0),
-                _safe_get(data, "is_charging", False)
+                avg_v, _safe_get(data, "is_charging", False)
             )
-        else:
-            attrs["reported_soc"] = _safe_get(data, "battery_reported", 0)
 
         return attrs
 
@@ -226,7 +233,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         sensor_type = SENSOR_TYPES.get(sensor_key, {})
         if sensor_type.get("entity_category") == "diagnostic":
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage"):
+        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage", "speed_limit"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
         # Set units
@@ -245,6 +252,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
             elif unit == "min":
                 self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
+            elif unit == "kmh":
+                self._attr_native_unit_of_measurement = UnitOfSpeed.KILOMETERS_PER_HOUR
             elif unit == "raw":
                 self._attr_native_unit_of_measurement = None
 
@@ -307,6 +316,12 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "charge_current_raw", 0)
         elif key == "trip_distance":
             return _round_1dp(_safe_get(data, "trip_distance_km", 0))
+        elif key == "odometer":
+            odo = _safe_get(data, "odometer_km")
+            return _round_1dp(odo) if odo is not None else None
+        elif key == "speed_limit":
+            lim = _safe_get(data, "speed_limit_kmh")
+            return lim if lim else None
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
         return None
