@@ -677,6 +677,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "speed_limit_kmh": status.get('speed_limit_kmh') if status else None,
             "auto_off_minutes": status.get('timeout_minutes') if status else None,
             "sensor_swap_mode": status.get('sensor_mode') if status else None,
+            "brightness_level": status.get('brightness_level') if status else None,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": battery.get('pack_voltage', 0) if battery else 0,
@@ -746,6 +747,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "speed_limit_kmh": None,
             "auto_off_minutes": None,
             "sensor_swap_mode": None,
+            "brightness_level": None,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": 0,
@@ -854,6 +856,22 @@ class VelotricCoordinator(DataUpdateCoordinator):
             build_frame(0xA3, page_payload), wait_for_response=0.3
         )
         return await self._async_send_setting(bytes([0x03, 0x00, value]))
+
+    async def async_set_brightness(self, level: int) -> bool:
+        """Set display brightness level (0-5) via page-05 a0+a3 sequence."""
+        if not await self._async_ensure_connected():
+            return False
+        try:
+            payload = bytes([0x05, 0x00, int(level) & 0xFF])
+            await self.ble_client.send_frame(
+                build_frame(0xA0, payload), wait_for_response=1.0
+            )
+            await self.ble_client.send_frame(
+                build_frame(0xA3, payload), wait_for_response=1.0
+            )
+            return True
+        except Exception:  # pylint: disable=broad-except
+            return False
 
     async def async_set_assist_level(self, level_byte: int) -> bool:
         """Set assist mode via a3 payload 03 00 <byte> (start-riding screen).

@@ -439,6 +439,10 @@ def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
         # 0->1 after a4 (03 00 01) in the capture; 1=torque (initial), 0=cadence
         sensor_byte = data[14] if len(data) > 14 else None
         result['sensor_mode'] = {1: 'torque', 0: 'cadence'}.get(sensor_byte)
+        brightness = data[6] if len(data) > 6 else None
+        result['brightness_level'] = (
+            brightness if brightness is not None and 0 <= brightness <= 5 else None
+        )
     return result
 
 

@@ -12,6 +12,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.components import bluetooth
+from homeassistant.helpers import selector
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.exceptions import HomeAssistantError
 
@@ -332,53 +333,46 @@ class VelotricOptionsFlow(OptionsFlow):
 
     def _build_bike_schema(
         self, entries: dict[int, dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """Build the ride-tuning form: section headings + sliders with units.
+    ) -> vol.Schema:
+        """Build the ride-tuning schema with current bike values.
 
-        Uses a raw ha-form schema (list) so the frontend renders section
-        headings and slider selectors with the numeric value shown at the
-        right of each slider.
+        Uses NumberSelector sliders (numeric value shown with its unit at
+        the right of the slider) when available on this HA version, with a
+        plain number-field fallback. NOTE: a raw ha-form list schema with
+        section headings rendered as an error page on some HA versions
+        (blank Bike settings page), so this intentionally stays a
+        voluptuous schema; field labels carry the mode names.
         """
-        schema: list[dict[str, Any]] = [
-            {"type": "section", "label": "Assist Configuration"},
-        ]
-        for prefix, mode_id, title in [
-            ("eco", 1, "Eco"),
-            ("trail", 3, "Trail"),
-            ("sport", 4, "Sport"),
-            ("boost", 5, "Boost"),
-        ]:
+        schema: dict[Any, Any] = {}
+        number_selector = getattr(selector, "NumberSelector", None)
+        mode_enum = getattr(selector, "NumberSelectorMode", None)
+        slider_mode = getattr(mode_enum, "SLIDER", "slider") if mode_enum else "slider"
+        for prefix, mode_id in [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]:
             cur = entries.get(mode_id, {})
-            schema.append({"type": "section", "label": title})
-            for field in ("max_torque", "assistance"):
-                schema.append({
-                    "name": f"{prefix}_{field}",
-                    "required": True,
-                    "default": cur.get(field, 0),
-                    "selector": {
-                        "number": {
-                            "min": 0,
-                            "max": 100,
-                            "step": 1,
-                            "mode": "slider",
-                            "unit_of_measurement": "%",
-                        }
-                    },
-                })
-            schema.append({
-                "name": f"{prefix}_assisted_start",
-                "required": True,
-                "default": cur.get("assisted_start", 0),
-                "selector": {
-                    "number": {
+            for field, maximum, unit in (
+                ("max_torque", 100, "%"),
+                ("assistance", 100, "%"),
+                ("assisted_start", 10, None),
+            ):
+                name = f"{prefix}_{field}"
+                default = cur.get(field, 0)
+                if number_selector is not None:
+                    config_kwargs: dict[str, Any] = {
                         "min": 0,
-                        "max": 10,
+                        "max": maximum,
                         "step": 1,
-                        "mode": "slider",
+                        "mode": slider_mode,
                     }
-                },
-            })
-        return schema
+                    if unit:
+                        config_kwargs["unit_of_measurement"] = unit
+                    schema[vol.Optional(name, default=default)] = number_selector(
+                        selector.NumberSelectorConfig(**config_kwargs)
+                    )
+                else:
+                    schema[vol.Optional(name, default=default)] = vol.All(
+                        vol.Coerce(int), vol.Range(min=0, max=maximum)
+                    )
+        return vol.Schema(schema)
 
     def _adjust_curve_at_voltage(self, curve: list[list[float]], voltage: float, target_soc: int) -> list[list[float]]:
         """Adjust curve so that given voltage maps to target SOC using linear interpolation."""
