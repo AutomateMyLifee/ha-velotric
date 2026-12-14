@@ -155,7 +155,7 @@ Response to `0x70 04`. Frame is 71 bytes total, seq always `0x41`. Offsets below
 
 | Offset | Meaning | Evidence |
 |---|---|---|
-| 0 (and 5, always equal) | Assist mode byte: 0=Off, 1=Eco, 3=Trail, 4=Boost, 5=Sport (2 unused; no Turbo mode) | Verified on hardware; capture sequence 1→3→4→5→0 matches Eco→Trail→Sport→Boost→Off |
+| 0 (and 5, always equal) | Assist mode byte: 0=Off, 1=Eco, 3=Trail, 4=Sport, 5=Boost (2 unused; no Turbo mode) | Hardware-verified Dec 2026 (Sport/Boost corrected from an earlier capture-based guess) |
 | 12 | Timeout setting, values ∈ {0,5,10,30,60} | 60 matches raw-log `auto-power-off:60min` default; exact semantics (auto-off vs backlight) unconfirmed |
 | 14 | Sensor swap mode: 1=torque, 0=cadence | Flips 1→0 right after `a4 03 00 00` and 0→1 right after `a4 03 00 01` in capture |
 | 6 | Brightness level 0–5 | Equals the a3 page-05 value after every write (5→4→3→2→1→0 sequence in capture) |
@@ -205,8 +205,9 @@ Mapped writes:
 
 - **Class:** `a4 21 00 <01|02|03>` (page `(03,01)` opened first). Status byte 59 and limit bytes 13/31 follow (class 1→24 km/h, 2→32, 3→45).
 - **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — values are km/h-scale; exact byte roles (class index vs limit vs cap) not yet isolated.
-- **Sensor swap:** page `14` opened first (`a0+a3 [14,00,<val>]`), then `a4 03 00 <1=torque|0=cadence>`; status data[14] follows the written value. (An earlier draft of this doc said page `(03,00)` — that was wrong; page 03 is the assist page.) Timing detail (capture, ms level): `a3` flips status data[29] immediately, but data[14] flips only after the `a4/a6/a7` handshake, with `a7` sent ~11 ms after `a6` — confirm frames must follow acks immediately, not after a full timeout wait.
-- **Brightness:** page 05 primary setting via `a3 [05,00,<level 0-5>]` (a0+a3 pair as captured); status data[6] reads back the level.
+- **Sensor swap (current app, blutter-verified):** `sendControlCmd(item=0x0F, value)` = a0 frame `[0F, value_lo, value_hi]` (little-endian 2-byte value via `decimalToUint8List`; 1=torque, 0=cadence), expecting a2 reply; the app's receive handler auto-echoes the a2 payload back as a3 (`replyMsg`). Capture-era app instead used page-14 a0/a3 + a4 `[03 00 val]` with status data[14] following — the write path changed between app versions. Status data[14] remains the read-back candidate.
+- **Write path (app code):** settings writes are a single a4 frame via `sendSettingCmdValues(item, values)` — **no page-open preamble**. `a0` also carries values (hardware-verified: `a0 [03,00,x]` sets assist instantly, `a0 [05,00,5]` sets brightness 5), so preambles silently change those settings. Receive handler auto-replies: a2→a3 echo, a6→a7 echo (`replyMsg`); a5 status 200 (0xC8) = success.
+- **Brightness:** page 05 primary setting via `a3 [05,00,<level 0-5>]` (a0+a3 pair as captured); status data[6] reads back the level (0 = Auto).
 - Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — `01` is the auto-off timeout (values track status data[12] exactly), `21` is class, `03` is sensor swap; remaining ids (brightness etc.) need a one-change-at-a-time capture.
 
 Open questions: whether the bike requires the a0/a3 page-open before accepting a4, and `a5` status semantics (its payload is just the setting id).

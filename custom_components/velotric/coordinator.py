@@ -799,34 +799,18 @@ class VelotricCoordinator(DataUpdateCoordinator):
         except Exception:  # pylint: disable=broad-except
             return False
 
-    async def _async_open_settings_page(self, page: int, item: int) -> None:
-        """Open a settings page (a0 -> a2/a1), as the app does before
-        writing values on that page.
-
-        Deliberately does NOT send a3: a3 carries a *value* for the
-        page's primary setting (page 03 = assist byte, page 05 =
-        brightness level), so echoing the page-open payload in a3
-        silently changes that setting. a0 alone only opens the page.
-        """
-        if not self.ble_client:
-            return
-        payload = bytes([page, 0x00, item])
-        await self.ble_client.send_frame(
-            build_frame(0xA0, payload), wait_for_response=1.0, stop_on_cmd=0xA2
-        )
-
-    async def _async_send_setting(
-        self, payload: bytes, page: int | None = None, item: int | None = None
-    ) -> bool:
-        """Send a menu setting: optional page-open, then a4/a6/a7 handshake.
+    async def _async_send_setting(self, payload: bytes) -> bool:
+        """Send a menu setting via the a4/a6/a7 handshake.
 
         a4 = write request, bike replies a6 (echo) + a5 (id), then the app
-        confirms with a7 carrying the same payload (captured protocol).
+        confirms with a7 carrying the same payload. The app's
+        sendSettingCmdValues sends ONLY the a4 frame (no page-open
+        preamble): a0 frames also carry values (page 03 = assist byte,
+        page 05 = brightness level), so any preamble would silently
+        change those settings. Verified in app code and on hardware.
         """
         if not await self._async_ensure_connected():
             return False
-        if page is not None and item is not None:
-            await self._async_open_settings_page(page, item)
         responses = await self.ble_client.send_frame(
             build_frame(0xA4, payload), wait_for_response=2.0, stop_on_cmd=0xA6
         )
@@ -837,31 +821,39 @@ class VelotricCoordinator(DataUpdateCoordinator):
         return ok
 
     async def async_set_class(self, class_mode: int) -> bool:
-        """Set bike class (1-3) via a4 payload 21 00 <class> (page 03/01)."""
-        return await self._async_send_setting(
-            bytes([0x21, 0x00, class_mode]), page=0x03, item=0x01
-        )
+        """Set bike class (1-3) via a4 payload 21 00 <class> (no preamble)."""
+        return await self._async_send_setting(bytes([0x21, 0x00, class_mode]))
 
     async def async_set_auto_off(self, minutes: int) -> bool:
-        """Set auto power-off timeout via a4 payload 01 00 <minutes> (page 05/05)."""
-        return await self._async_send_setting(
-            bytes([0x01, 0x00, minutes]), page=0x05, item=0x05
-        )
+        """Set auto power-off timeout via a4 payload 01 00 <minutes> (no preamble)."""
+        return await self._async_send_setting(bytes([0x01, 0x00, minutes]))
 
     async def async_set_sensor_swap(self, cadence: bool) -> bool:
-        """Set sensor swap mode: page-14 open (a0+a3 with value), then
-        a4 payload 03 00 <1=torque|0=cadence> exactly as captured."""
+        """Set sensor swap mode via the app's sendControlCmd(0x0F, value):
+        a0 frame [0F, value_lo, value_hi] (little-endian 2-byte value;
+        1=torque, 0=cadence), expecting an a2 reply, then echo the a2
+        payload back with a3 (the app's replyMsg auto-reply)."""
         if not await self._async_ensure_connected():
             return False
         value = 0 if cadence else 1
-        page_payload = bytes([0x14, 0x00, value])
-        await self.ble_client.send_frame(
-            build_frame(0xA0, page_payload), wait_for_response=1.0, stop_on_cmd=0xA2
-        )
-        await self.ble_client.send_frame(
-            build_frame(0xA3, page_payload), wait_for_response=0.3
-        )
-        return await self._async_send_setting(bytes([0x03, 0x00, value]))
+        try:
+            responses = await self.ble_client.send_frame(
+                build_frame(
+                    0xA0,
+                    bytes([0x0F, value & 0xFF, (value >> 8) & 0xFF]),
+                ),
+                wait_for_response=2.0,
+                stop_on_cmd=0xA2,
+            )
+            a2 = next((f for f in responses if f.cmd == 0xA2), None)
+            if a2 is None:
+                return False
+            await self.ble_client.send_frame(
+                build_frame(0xA3, a2.payload), wait_for_response=0.3
+            )
+            return True
+        except Exception:  # pylint: disable=broad-except
+            return False
 
     async def async_set_brightness(self, level: int) -> bool:
         """Set display brightness level (0-5) via page-05 a0+a3 sequence."""
@@ -907,7 +899,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
         """Write one ride-tuning entry via 0xac; bike acks with 0xad."""
         if not await self._async_ensure_connected():
             return False
-        await self._async_open_settings_page(0x03, 0x00)
         payload = bytes([int(entry_id), int(max_torque), int(assistance), int(assisted_start)])
         responses = await self.ble_client.send_frame(
             build_frame(0xAC, payload), wait_for_response=1.5

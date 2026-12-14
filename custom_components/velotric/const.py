@@ -62,10 +62,10 @@ CMD_RIDE_TUNING_WRITE = 0xAC
 CMD_RIDE_TUNING_ACK = 0xAD
 
 # Assist modes in dropdown order (Off first). Status-frame byte (data[0])
-# -> mode mapping verified on hardware: 0=Off, 1=Eco, 3=Trail, 4=Boost,
+# -> mode mapping verified on hardware: 0=Off, 1=Eco, 3=Trail, 4=Sport,
 # 5=Sport. Byte 2 is unused (this bike has no Turbo mode).
 ASSIST_MODE_LABELS = ["Off", "Eco", "Trail", "Sport", "Boost"]
-ASSIST_MODE_BYTES = {"Off": 0, "Eco": 1, "Trail": 3, "Sport": 5, "Boost": 4}
+ASSIST_MODE_BYTES = {"Off": 0, "Eco": 1, "Trail": 3, "Sport": 4, "Boost": 5}
 ASSIST_LABEL_BY_BYTE = {byte: label for label, byte in ASSIST_MODE_BYTES.items()}
 
 # Ride tuning entry ids by mode name (from 0x81 table)

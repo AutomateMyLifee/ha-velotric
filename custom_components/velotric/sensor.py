@@ -129,6 +129,7 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            sw_version="",
             connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
@@ -304,6 +305,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            sw_version="",
             connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
@@ -461,6 +463,7 @@ class VelotricChargingBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            sw_version="",
             connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
@@ -506,6 +509,7 @@ class VelotricOnlineBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            sw_version="",
             connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
@@ -547,6 +551,7 @@ class VelotricFirmwareSensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
+            sw_version="",
             connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
