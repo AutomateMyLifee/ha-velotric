@@ -368,7 +368,9 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             lim = _safe_get(data, "speed_limit_kmh")
             return lim if lim else None
         elif key == "controller_temp":
-            return _safe_get(data, "controller_temp_f")
+            # Controller temp from charge frame payload[16] triplicated; display often differs by ~10F (55F displayed vs 65F reported) — apply -10 correction
+            temp = _safe_get(data, "controller_temp_f")
+            return round(temp - 10) if isinstance(temp, (int, float)) and 0 <= temp <= 200 else None
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
         return None

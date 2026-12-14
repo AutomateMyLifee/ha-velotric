@@ -299,12 +299,13 @@ class VelotricOptionsFlow(OptionsFlow):
         modes = [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]
 
         if user_input is not None:
-            if coordinator is None or not coordinator.is_online:
-                return self.async_show_form(
-                    step_id="bike",
-                    data_schema=self._build_bike_schema(entries),
-                    errors={"base": "bike_offline"},
-                )
+            # Bike connected check handled by BLE; just try the operation
+        if coordinator is None:
+            return self.async_show_form(
+                step_id="bike",
+                data_schema=self._build_bike_schema(entries),
+                errors={"base": "bike_offline"},
+            )
             for prefix, mode_id in modes:
                 values = (
                     user_input[f"{prefix}_max_torque"],

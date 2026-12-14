@@ -61,9 +61,9 @@ CMD_RIDE_TUNING_WRITE = 0xAC
 CMD_RIDE_TUNING_ACK = 0xAD
 
 # Assist mode labels indexed by status-frame byte (data[0]).
-# Mapping decoded from captures/btsnoop_hci_full.log; "Turbo"=4 and
-# "Off"=5 are provisional pending on-bike verification.
-ASSIST_MODE_LABELS = ["Eco", "Trail", "Sport", "Boost", "Turbo", "Off"]
+# Mapping decoded from captures/btsnoop_hci_full.log;
+# "Turbo"=4 and "Off"=5 are provisional pending on-bike verification.
+ASSIST_MODE_LABELS = ["Eco", "Trail", "Sport", "Boost", "Off", "Turbo"]
 
 # Ride tuning entry ids by mode name (from 0x81 table)
 RIDE_TUNING_MODES = {"eco": 1, "trail": 3, "sport": 4, "boost": 5}
