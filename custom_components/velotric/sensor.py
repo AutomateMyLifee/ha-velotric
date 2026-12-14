@@ -27,7 +27,6 @@ from homeassistant.const import (
     UnitOfTime,
     UnitOfSpeed,
     UnitOfTemperature,
-    CONNECTION_NETWORK_MAC,
 )
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -130,7 +129,7 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
-            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
+            connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -305,7 +304,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
-            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
+            connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -462,7 +461,7 @@ class VelotricChargingBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
-            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
+            connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -507,7 +506,7 @@ class VelotricOnlineBinarySensor(CoordinatorEntity, BinarySensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
-            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
+            connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
@@ -548,7 +547,7 @@ class VelotricFirmwareSensor(CoordinatorEntity, SensorEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
-            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
+            connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",

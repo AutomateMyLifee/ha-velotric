@@ -10,7 +10,6 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.const import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -59,7 +58,7 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
     def device_info(self) -> DeviceInfo:
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.mac)},
-            connections={(CONNECTION_NETWORK_MAC, self.coordinator.mac.upper())},
+            connections={("mac", self.coordinator.mac.upper())},
             name=self.coordinator.entry.title,
             manufacturer="Velotric",
             model="Tempo",
