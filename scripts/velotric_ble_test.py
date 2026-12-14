@@ -35,6 +35,7 @@ import asyncio
 import sys
 import json
 import time
+import random
 from datetime import datetime
 from bleak import BleakClient, BleakScanner
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -371,6 +372,35 @@ def parse_firmware_response(frame: VelotricFrame) -> dict:
 # MAIN TEST CLASS
 # ============================================================
 
+# --- 0x10 auth codebook tables (see integration const.py / ble_frames.md) ---
+_AUTH_DICT_HEX = {
+    1: "ff6ce923bb796b291d08e33ec4dbdd20ebcecdcd1e0be7a85b9393b1218366ba3dcb4c60536214c02c2a0ad61f2e69093f557c4449fb28c2114b575292127691e2188b3bc6b734ffea746ff7dc9e9ccc6a96eee69a47f594d2898c4e817a9b822dc810711368351925597b5a4fa558de38f8395e2b2424ab32dfb4976354c564c1c1d4f0ca7586e8a25dec72b69dfd908f5faed3a0e0d1afc97f513ae56d40e1f365a39505a18a301b430c06b5fcbc8d377d4273efd0b28e8ef6a4f11aad78b3bfd92f80c350f233884516f4f9b884fe4da7b998d5cf777ebd1c46613c87fa070d5641996722155c480f9fbe0e4a85edd8e436266e7017c727a631acd7b0daaa",
+    2: "fff7c38c1caa0bbb7f7f0e94fd846a76118052df1b4e7d8b13f9d2d90a43b37e14eceb74a472671d4005e6d3ee2465550db42f3e988f690f54d09d3319becc0796b864e85775a021283cad2e18db9e4b49926b5cb0b1c61223ac299ab2b6f69bc2177061593f5b716eb54c3bce81958df1edc8bd9997af2a79f33090c508f2a96682276d2b8932d78693733a5046d6de2dcfddddff85a2e05aca4d31aba57a7adce435563d87371e5fc9c160fc06d851682ca8ea1663c4ba6c099f4ff4426f0ce5aeda5325f8484ae215f0479c22b9bf1036f5f5a71aef5da383d5d17ccb4439fec0e9e991a6e3d4fbbc587745e1cdc788fa8a7826e741b720345ea18e1f3862",
+    3: "ff36ca44c6d634eb1f7ac5ea71287d3ba4a286fb1be6b35bd0ce552f8e11639b4198de479d20cd256d0ffe1852c71287e8c39f7eb42c46ffbb1d1c45b0b86c670d5d84665e1a3232abbffaae9a568db1afc06405830cef356940542ee21e164b7b7bf6157fb672ed8cadba78134295b7a83990be85a610237929828b8b1770265ac8dd2a14b5e1e937cfacd13061e70a3ac2cba5f14aa9d96a4e583c68e3d58a2be5dcecdadafc5193a1d2f48f81229c3fd874a3273ef57607cc575f49592d6eb9b9e0f7db4d77e4603108c1c43d2480c90b48064ff3219e89d76ffdbda0a7f97338aa5c7c4c43b2ee5009d39699f05365d491886b0ebc97339492dff27519f8",
+    4: "ff784d79d7d7e3ef1c2736ba5b5b35db93cbdf46583357e760661477e9da8baa98060c979c73aec2bda4864e17fd9a0ac93415c08ac3a681e5af28a19d6b89e85572c48c5f1b90cdd8f2204aed37b8ffd36968a8cf6396f1d130848fd238187fd9ee11c7162da5c8b0923cb4b46f2225ca746467618388a97dabdefb243b136dddf308291245504c42ceb9822cf95a3ee6b2620e26090bd52e2fc1a0760f076e489b1fe4231ea7705dd6391d3af0dcb6ea80f854bcccfa3f9feb916a85c6bf757b7cb7b3c5f741198eecbe8d0d94f55c71bb565e407ed087a3e2321a2b3199514fb13d3dac49fe652a4b21529e537af4e144fce0a205054795594310f6b56cd4",
+    5: "9b4f5cb2f178b3c3389f3c5614e5968568dcca6d5bd41c90e65024c7ecd0dea34e3383924c08c8c887d7d63f310b9aa0c20eef584d4deacdb6bf976375e9c16c495425138252a440b98b81354a4a5f158e416a8f996f3b101911ad061f7bf4772c17534b67fdf089d879590a60cfdbaa7de8077ed9f61220b418ddffacb8d5c0a2e43295469d39f7fbbe932884a621162a2e4422f2bac4fc27e223c9c6feeea8518d5e917230ab26f3eb09edf886cb94da65453a48b062f5b5cc9e8c98808a36aee33e0f2f2d29bd34a1d11d69476b0d37e0737f61c53d435a05d20ce157576e5d1ab7719c88bcfadfa71b64bbe77cb174421ea5f9552b7666a9ce7a7a70d3af",
+}
+AUTH_DICTS = {_n: bytes.fromhex(_h) for _n, _h in _AUTH_DICT_HEX.items()}
+AUTH_DICT_EXCLUDE = {1: [183, 255], 2: [146, 255], 3: [192, 255], 4: [4, 255], 5: [52, 255]}
+
+
+def build_auth_challenge_frame() -> bytes:
+    """Build a valid 0x10 auth challenge frame from the codebook tables."""
+    payload = bytearray()
+    for _ in range(3):
+        while True:
+            dict_no = random.randrange(1, 6)
+            index = random.randrange(255)
+            if index not in AUTH_DICT_EXCLUDE[dict_no]:
+                break
+        payload += bytes([dict_no, index, AUTH_DICTS[dict_no][index]])
+    return _build_frame_bytes(0x10, bytes(payload))
+
+
+def _build_frame_bytes(cmd: int, payload: bytes) -> bytes:
+    return bytes([0xCA, 0x85, cmd, len(payload)]) + payload + bytes([_frame_checksum(cmd, len(payload), payload), 0x0C])
+
+
 def _frame_checksum(cmd: int, seq: int, payload: bytes) -> int:
     x = 0xB0 ^ cmd ^ seq
     for b in payload:
@@ -507,18 +537,22 @@ class VelotricBLE:
     async def run_auth_sequence(self) -> bool:
         """Run the authentication sequence from capture"""
         print("\n=== AUTH SEQUENCE ===")
-        responses = await self.send_frame(KNOWN_FRAMES['auth_challenge'], wait_for_response=2.0)
-        auth_resp = [f for f in responses if f.cmd == 0x11]
-        if auth_resp:
-            status = auth_resp[0].payload[0] if auth_resp[0].payload else None
-            verdict = (
-                'VALID (00)' if status == 0
-                else f'INVALID (payload={status:02x})' if status is not None
-                else 'unknown'
-            )
-            print(f"  Auth response (CMD 0x11): {verdict}")
-        else:
-            print("  No auth ACK, continuing anyway...")
+        override = getattr(self, 'auth_override_frame', None)
+        auth_frames = [override] if override else [build_auth_challenge_frame(), build_auth_challenge_frame()]
+        for af in auth_frames:
+            responses = await self.send_frame(af, wait_for_response=2.0)
+            auth_resp = [f for f in responses if f.cmd == 0x11]
+            if auth_resp:
+                status = auth_resp[0].payload[0] if auth_resp[0].payload else None
+                verdict = (
+                    'VALID (00)' if status == 0
+                    else f'INVALID (payload={status:02x})' if status is not None
+                    else 'unknown'
+                )
+                print(f"  Auth response (CMD 0x11): {verdict}")
+            else:
+                print("  No auth ACK, continuing anyway...")
+            await asyncio.sleep(AUTH_WAIT)
 
         for name in ['config_1', 'config_2', 'config_3']:
             frame = build_time_frame() if name == 'config_1' else KNOWN_FRAMES[name]
@@ -807,6 +841,7 @@ async def main():
     if auth_override:
         try:
             KNOWN_FRAMES['auth_challenge'] = bytes.fromhex(auth_override.replace(' ', ''))
+            ble.auth_override_frame = KNOWN_FRAMES['auth_challenge']
             print(f"Using custom auth frame: {KNOWN_FRAMES['auth_challenge'].hex()}")
         except ValueError:
             print(f"ERROR: --auth-frame requires valid hex, got: {auth_override}")

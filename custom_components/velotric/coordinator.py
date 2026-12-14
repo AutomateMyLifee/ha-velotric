@@ -18,6 +18,7 @@ from .const import (
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT, CONF_CHARGE_CURRENT_A,
     CONF_SET_TIME, DEFAULT_SET_TIME,
     AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set, build_frame,
+    build_auth_challenge_frame,
 )
 from .ble_client import (
     VelotricBLEClient, VelotricFrame,
@@ -259,7 +260,12 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 # Build auth frames - only set time if option enabled
                 from homeassistant.util import dt as dt_util
                 set_time = self.entry.options.get(CONF_SET_TIME, DEFAULT_SET_TIME)
-                auth_frames = [AUTH_FRAMES_BASE[0]]  # Frame 1: challenge
+                # Frames 1-2: generated codebook challenges (valid for
+                # every D2-series bike; see const.AUTH_DICTS)
+                auth_frames = [
+                    build_auth_challenge_frame(),
+                    build_auth_challenge_frame(),
+                ]
                 if set_time:
                     now = dt_util.now().replace(tzinfo=None)
                     frame_2 = build_auth_frame_time_set(now)

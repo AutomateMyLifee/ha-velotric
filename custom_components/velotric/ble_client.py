@@ -240,16 +240,22 @@ class VelotricBLEClient:
         """Run the authentication sequence."""
         for i, frame in enumerate(self._auth_frames):
             _LOGGER.debug("Auth frame %d: %s", i, frame.hex())
-            responses = await self.send_frame(frame, wait_for_response=2.0)
+            stop = CMD_AUTH_ACK if i < 2 else None
+            responses = await self.send_frame(
+                frame, wait_for_response=2.0, stop_on_cmd=stop
+            )
             _LOGGER.debug("Auth frame %d responses: %d frames", i, len(responses))
             for r in responses:
                 _LOGGER.debug("  Response: %s", r)
-            ack = any(f.cmd == CMD_AUTH_ACK for f in responses)
-            if not ack:
-                # The bike may not validate the generic auth frame content
-                # (see ble_frames.md pairing notes); continue and let the
-                # data queries decide. Also enables MAC-only entries on
-                # bikes whose challenge payload differs.
+            ack_frames = [f for f in responses if f.cmd == CMD_AUTH_ACK]
+            if ack_frames and i < 2:
+                verdict = ack_frames[0].payload[0] if ack_frames[0].payload else None
+                _LOGGER.info(
+                    "Auth challenge %d verdict payload=%s (00=valid, 01=invalid)",
+                    i,
+                    verdict,
+                )
+            elif not ack_frames:
                 _LOGGER.info("Auth frame %d ACK not received, continuing", i)
             await asyncio.sleep(0.3)
         return True

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 import json
+import random
 
 DOMAIN = "velotric"
 
@@ -115,6 +116,42 @@ def build_frame(cmd: int, payload: bytes) -> bytes:
     frame.append(frame_checksum(cmd, seq, payload))
     frame.append(0x0C)
     return bytes(frame)
+
+
+# --- 0x10 auth codebook tables (D2Data.dict1..dict5 from the Velotric
+# app, extracted via blutter; 255 entries each, values are the exact
+# bytes sent on the wire). The app builds each challenge payload as 3
+# random triples [dict# 1-5, index, dict[index]]; every D2-series bike
+# firmware carries identical tables and validates triples against
+# them (0x11 ack payload 00 = valid, 01 = invalid). Same tables for
+# all bikes => MAC-only setup works, no per-bike key involved.
+_AUTH_DICT_HEX = {
+    1: "ff6ce923bb796b291d08e33ec4dbdd20ebcecdcd1e0be7a85b9393b1218366ba3dcb4c60536214c02c2a0ad61f2e69093f557c4449fb28c2114b575292127691e2188b3bc6b734ffea746ff7dc9e9ccc6a96eee69a47f594d2898c4e817a9b822dc810711368351925597b5a4fa558de38f8395e2b2424ab32dfb4976354c564c1c1d4f0ca7586e8a25dec72b69dfd908f5faed3a0e0d1afc97f513ae56d40e1f365a39505a18a301b430c06b5fcbc8d377d4273efd0b28e8ef6a4f11aad78b3bfd92f80c350f233884516f4f9b884fe4da7b998d5cf777ebd1c46613c87fa070d5641996722155c480f9fbe0e4a85edd8e436266e7017c727a631acd7b0daaa",
+    2: "fff7c38c1caa0bbb7f7f0e94fd846a76118052df1b4e7d8b13f9d2d90a43b37e14eceb74a472671d4005e6d3ee2465550db42f3e988f690f54d09d3319becc0796b864e85775a021283cad2e18db9e4b49926b5cb0b1c61223ac299ab2b6f69bc2177061593f5b716eb54c3bce81958df1edc8bd9997af2a79f33090c508f2a96682276d2b8932d78693733a5046d6de2dcfddddff85a2e05aca4d31aba57a7adce435563d87371e5fc9c160fc06d851682ca8ea1663c4ba6c099f4ff4426f0ce5aeda5325f8484ae215f0479c22b9bf1036f5f5a71aef5da383d5d17ccb4439fec0e9e991a6e3d4fbbc587745e1cdc788fa8a7826e741b720345ea18e1f3862",
+    3: "ff36ca44c6d634eb1f7ac5ea71287d3ba4a286fb1be6b35bd0ce552f8e11639b4198de479d20cd256d0ffe1852c71287e8c39f7eb42c46ffbb1d1c45b0b86c670d5d84665e1a3232abbffaae9a568db1afc06405830cef356940542ee21e164b7b7bf6157fb672ed8cadba78134295b7a83990be85a610237929828b8b1770265ac8dd2a14b5e1e937cfacd13061e70a3ac2cba5f14aa9d96a4e583c68e3d58a2be5dcecdadafc5193a1d2f48f81229c3fd874a3273ef57607cc575f49592d6eb9b9e0f7db4d77e4603108c1c43d2480c90b48064ff3219e89d76ffdbda0a7f97338aa5c7c4c43b2ee5009d39699f05365d491886b0ebc97339492dff27519f8",
+    4: "ff784d79d7d7e3ef1c2736ba5b5b35db93cbdf46583357e760661477e9da8baa98060c979c73aec2bda4864e17fd9a0ac93415c08ac3a681e5af28a19d6b89e85572c48c5f1b90cdd8f2204aed37b8ffd36968a8cf6396f1d130848fd238187fd9ee11c7162da5c8b0923cb4b46f2225ca746467618388a97dabdefb243b136dddf308291245504c42ceb9822cf95a3ee6b2620e26090bd52e2fc1a0760f076e489b1fe4231ea7705dd6391d3af0dcb6ea80f854bcccfa3f9feb916a85c6bf757b7cb7b3c5f741198eecbe8d0d94f55c71bb565e407ed087a3e2321a2b3199514fb13d3dac49fe652a4b21529e537af4e144fce0a205054795594310f6b56cd4",
+    5: "9b4f5cb2f178b3c3389f3c5614e5968568dcca6d5bd41c90e65024c7ecd0dea34e3383924c08c8c887d7d63f310b9aa0c20eef584d4deacdb6bf976375e9c16c495425138252a440b98b81354a4a5f158e416a8f996f3b101911ad061f7bf4772c17534b67fdf089d879590a60cfdbaa7de8077ed9f61220b418ddffacb8d5c0a2e43295469d39f7fbbe932884a621162a2e4422f2bac4fc27e223c9c6feeea8518d5e917230ab26f3eb09edf886cb94da65453a48b062f5b5cc9e8c98808a36aee33e0f2f2d29bd34a1d11d69476b0d37e0737f61c53d435a05d20ce157576e5d1ab7719c88bcfadfa71b64bbe77cb174421ea5f9552b7666a9ce7a7a70d3af",
+}
+AUTH_DICTS: dict[int, bytes] = {
+    _n: bytes.fromhex(_h) for _n, _h in _AUTH_DICT_HEX.items()
+}
+# Indices excluded when generating: 255 (the app's nextInt(255) never
+# picks it) plus one index per dict that could not be extracted
+# reliably from the app binary (values unverified; never generated).
+AUTH_DICT_EXCLUDE: dict[int, set[int]] = {1: [183, 255], 2: [146, 255], 3: [192, 255], 4: [4, 255], 5: [52, 255]}
+
+
+def build_auth_challenge_frame() -> bytes:
+    """Build a valid 0x10 auth challenge frame from the codebook tables."""
+    payload = bytearray()
+    for _ in range(3):
+        while True:
+            dict_no = random.randrange(1, 6)
+            index = random.randrange(255)
+            if index not in AUTH_DICT_EXCLUDE[dict_no]:
+                break
+        payload += bytes([dict_no, index, AUTH_DICTS[dict_no][index]])
+    return build_frame(0x10, bytes(payload))
 
 
 def build_auth_frame_time_set(when: datetime) -> bytes:
