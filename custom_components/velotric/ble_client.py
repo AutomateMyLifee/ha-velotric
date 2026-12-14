@@ -381,6 +381,11 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
         elif len(data) >= 16:
             actual_current_raw = data[15]
 
+        # Controller temperature (deg F): payload[16] (triplicated at
+        # 16/18/19 in captures; matches decoded control-temp snapshots)
+        temp_f = data[15] if len(data) > 15 else None
+        result['controller_temp_f'] = temp_f if temp_f and 0 < temp_f <= 150 else None
+
         result['type'] = 'charge_status'
         result['cable_connected'] = cable_connected
         result['is_charging'] = charge_active

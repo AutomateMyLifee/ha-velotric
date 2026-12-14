@@ -25,6 +25,7 @@ from homeassistant.const import (
     UnitOfLength,
     UnitOfTime,
     UnitOfSpeed,
+    UnitOfTemperature,
 )
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -90,6 +91,7 @@ async def async_setup_entry(
         "pack_voltage",
         "avg_cell_voltage",
         "speed_limit",
+        "controller_temp",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -233,7 +235,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         sensor_type = SENSOR_TYPES.get(sensor_key, {})
         if sensor_type.get("entity_category") == "diagnostic":
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage", "speed_limit"):
+        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage", "speed_limit", "controller_temp"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
         # Set units
@@ -252,6 +254,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
             elif unit == "min":
                 self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
+            elif unit == "°F":
+                self._attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
             elif unit == "kmh":
                 self._attr_native_unit_of_measurement = UnitOfSpeed.KILOMETERS_PER_HOUR
             elif unit == "raw":
@@ -322,6 +326,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "speed_limit":
             lim = _safe_get(data, "speed_limit_kmh")
             return lim if lim else None
+        elif key == "controller_temp":
+            return _safe_get(data, "controller_temp_f")
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
         return None
@@ -332,12 +338,19 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         if data is None:
             return None
 
-        current_soc = _safe_get(data, "battery_estimated", 0)
+        # Prefer the bike's actual SOC (status frame) when available
+        current_soc = _safe_get(data, "battery_soc_actual")
+        if current_soc is None:
+            current_soc = _safe_get(data, "battery_estimated", 0)
         if current_soc >= 100:
             return 0
 
-        # Get configured charge current (in Amps)
-        charge_current_a = self.coordinator.entry.options.get("charge_current_a", 2.0)
+        # Charge current: frame-reported max (2170 mA) when available,
+        # else the configured estimate. Note the bike tapers current
+        # near full, so this is a best-case linear estimate.
+        charge_current_a = _safe_get(data, "charge_current_max_a")
+        if not charge_current_a:
+            charge_current_a = self.coordinator.entry.options.get("charge_current_a", 2.0)
         charge_current_ma = charge_current_a * 1000
 
         # Battery capacity: 10.14Ah = 10140mAh

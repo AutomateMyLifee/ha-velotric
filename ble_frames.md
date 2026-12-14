@@ -121,6 +121,20 @@ Phone write census for full capture: `10`×6, `14`×3, `18`×3, `50`×48, `52`×
 
 **Real SOC is in `0x71` sub 04, data[18]** (see Status Frame). Charge frame (`0x73` sub 04) has no byte that consistently matches the displayed SOC.
 
+**Charge frame layout** (payload, 39 bytes; payload[0]=`04`):
+
+| Offset | Meaning |
+|---|---|
+| 3, 4 | Charge state — `04 04` only while actually charging (both `00` otherwise) |
+| 6–7 | Max charge current, BE u16 mA — constant **2170** in all 44 captured frames (charger rating, present whether charging or not) |
+| 16 (= 18 = 19) | **Controller temperature °F** — matches decoded `control-temp` snapshots within ~1 °F (raw log 67–69 vs snapshots 66–68 °F; BTSnoop 66–72 °F stationary) |
+| 17 | Varies (0x00 in raw-log session, 0x22–0x27 in BTSnoop) — unidentified |
+| 24–25 | BE u16, decreases slowly when discharging, rises when charging; ≈ remaining range in 10 m units is the leading hypothesis (8714 @ ~90% and 7353 @ 77% both imply ~96 km full range) — not confirmed |
+| 26–29 | `01 00 .. ..` rolling bytes — unidentified |
+| 34 | Jittery byte (57–78 in raw-log session, 0–3 in BTSnoop) — unidentified; not motor temp (snapshot motor-temp 31 °F/87 °F does not correlate) |
+
+**Actual (taper) charge current is not exposed** in any frame found: the single charging frame in the BTSnoop capture shows no field jumping to ~2000 mA. **No countdown/time-remaining field exists** either (nothing decrements 1:1 with wall clock). Time-to-full must be estimated from SOC% and current; the frame's 2170 mA max is the best available current figure (taper near full makes linear estimates optimistic).
+
 ---
 
 ## Status Frame (0x71 sub 04) — 64-byte data

@@ -257,6 +257,12 @@ SENSOR_TYPES = {
         "icon": "mdi:counter",
         "device_class": "distance",
     },
+    "controller_temp": {
+        "name": "Controller Temperature",
+        "unit": "°F",
+        "icon": "mdi:thermometer",
+        "device_class": "temperature",
+    },
     "speed_limit": {
         "name": "Speed Limit",
         "unit": "kmh",
