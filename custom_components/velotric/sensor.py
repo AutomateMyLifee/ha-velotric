@@ -88,6 +88,7 @@ async def async_setup_entry(
     for sensor_key in [
         "delta_voltage",
         "charge_time_to_full",
+        "charge_time_complete",
         "odometer",
     ]:
         if sensor_key in SENSOR_TYPES:
@@ -373,6 +374,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return round(temp - 11) if isinstance(temp, (int, float)) and 0 <= temp <= 200 else None
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
+        elif key == "charge_time_complete":
+            return self._calculate_charge_complete()
         return None
 
     def _calculate_charge_time(self) -> Optional[float]:
@@ -415,6 +418,14 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             charge_current_a = DEFAULT_CHARGE_CURRENT_A
 
         return _charge_time_minutes(current_soc, charge_current_a)
+
+    def _calculate_charge_complete(self) -> Optional[str]:
+        """Calculate ISO datetime when charge will complete."""
+        minutes = self._calculate_charge_time()
+        if minutes is None or minutes <= 0:
+            return None
+        from datetime import datetime, timedelta
+        return (datetime.now() + timedelta(minutes=minutes)).isoformat()
 
     @property
     def extra_state_attributes(self) -> Dict[str, Any]:

@@ -105,6 +105,11 @@
       "auto_light": {
         "name": "Auto Light"
       }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Charge Complete At"
+      }
     }
   }
 }

@@ -314,6 +314,11 @@ SENSOR_TYPES = {
         "icon": "mdi:timer-outline",
         "device_class": "duration",
     },
+    "charge_time_complete": {
+        "name": "Charge Complete At",
+        "icon": "mdi:timer-check",
+        "device_class": "timestamp",
+    },
     "firmware_display": {
         "name": "Firmware Version Display",
         "icon": "mdi:monitor",
