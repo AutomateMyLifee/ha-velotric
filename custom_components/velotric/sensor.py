@@ -37,6 +37,10 @@ from .const import (
     CONF_BATTERY_DATA_SOURCE,
     CONF_CHARGE_CURRENT_A,
     DEFAULT_CHARGE_CURRENT_A,
+    CHARGE_MODEL_CC_RATE_PER_H,
+    CHARGE_MODEL_TAPER_START_SOC,
+    CHARGE_MODEL_TAPER_K,
+    CHARGE_MODEL_CALIBRATION_CURRENT_A,
 )
 from .coordinator import VelotricCoordinator
 
@@ -229,16 +233,22 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
 def _charge_time_minutes(
     soc_percent: float,
     current_a: float,
-    capacity_ah: float = 10.14,
-    taper_start_soc: float = 85.0,
-    taper_end_fraction: float = 0.20,
 ) -> int:
-    """Estimate minutes to 100% SOC with a CC/CV taper model.
+    """Estimate minutes to 100% SOC with the calibrated charge-rate model.
 
-    Constant current up to ``taper_start_soc``, then current declines
-    linearly to ``taper_end_fraction`` of max at 100% SOC. The taper
-    segment is integrated exactly:
-    integral ds / I(s) with I(s) = Imax * (1 - (1-f) * (s-s0)/(100-s0)).
+    Data-driven model fitted 2026-12-19 to real charging data
+    (captures/charge_curve_1.csv, 23%->94% HA history export) plus the
+    calibration points in captures/charge_time_calibration.md:
+
+    * Below ``CHARGE_MODEL_TAPER_START_SOC``: constant charge rate
+      (measured 20.36 %/h at 2.17 A).
+    * Above it: exponential CV taper ``rate(s) = rate_cc *
+      exp(-K * (s - S0))``, integrated in closed form.
+
+    Reproduces all measured calibration points within ~6 min (48%: -4 min,
+    23%: +6 min, 55%: -2 min); the previous analytic 85%/20% linear-taper
+    model was ~30 min off on cold-pack points. Time scales with
+    ``CHARGE_MODEL_CALIBRATION_CURRENT_A / current_a``.
     """
     if current_a <= 0:
         return 0
@@ -246,17 +256,19 @@ def _charge_time_minutes(
     if soc >= 100.0:
         return 0
 
-    hours = 0.0
-    # Constant-current segment up to taper start
-    if soc < taper_start_soc:
-        hours += (capacity_ah * (taper_start_soc - soc) / 100.0) / current_a
-    # Taper segment (taper_start_soc -> 100)
-    if soc < 100.0:
-        width = 100.0 - taper_start_soc
-        u0 = max(0.0, (soc - taper_start_soc) / width) if soc > taper_start_soc else 0.0
-        drop = 1.0 - taper_end_fraction
-        integral = math.log((1.0 - drop * u0) / taper_end_fraction) / drop
-        hours += (capacity_ah / 100.0) * (width / current_a) * integral
+    rate_cc = CHARGE_MODEL_CC_RATE_PER_H * (
+        current_a / CHARGE_MODEL_CALIBRATION_CURRENT_A
+    )
+    s0 = CHARGE_MODEL_TAPER_START_SOC
+    k = CHARGE_MODEL_TAPER_K
+    if soc < s0:
+        hours = (s0 - soc) / rate_cc + (
+            math.exp(k * (100.0 - s0)) - 1.0
+        ) / (rate_cc * k)
+    else:
+        hours = (math.exp(k * (100.0 - s0)) - math.exp(k * (soc - s0))) / (
+            rate_cc * k
+        )
     return round(hours * 60)
 
 
@@ -382,9 +394,10 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         """Calculate estimated time to 100% charge.
 
         Uses the same SOC the Battery entity currently displays (selected
-        data source), the frame-reported max charge current (2170 mA) when
-        available, and a CC/CV taper model above 85% SOC. The bike does
-        not transmit actual remaining charge time or live charge current.
+        data source), the configured charge current option, and the
+        calibrated charge-rate model (see ``_charge_time_minutes``). The
+        bike does not transmit actual remaining charge time or live charge
+        current.
         """
         data = self.coordinator.data
         if data is None:
