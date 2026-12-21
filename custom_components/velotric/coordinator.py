@@ -1,6 +1,7 @@
 """Data update coordinator for Velotric E-Bike."""
 
 import asyncio
+import json
 import logging
 import time
 from datetime import timedelta
@@ -12,7 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import (
     DOMAIN, DEFAULT_POLL_INTERVAL, DEFAULT_VOLTAGE_SCALING,
-    DEFAULT_CHARGING_CURVE, DEFAULT_IDLE_CURVE, CURVE_PRESETS,
+    DEFAULT_CHARGING_CURVE, DEFAULT_IDLE_CURVE, CURVE_PRESETS, DEFAULT_CURVE_PRESET,
     CONF_POLL_INTERVAL, CONF_VOLTAGE_SCALING,
     CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT, CONF_CHARGE_CURRENT_A,
@@ -24,7 +25,6 @@ from .ble_client import (
     VelotricBLEClient, VelotricFrame,
     parse_battery_response, parse_firmware_response,
     parse_status_response, parse_ride_tuning_response,
-    estimate_soc_from_voltage,
 )
 
 # Import bluetooth callback
@@ -85,7 +85,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._raw_firmware_frame: Optional[str] = None
         self._raw_status_frame: Optional[str] = None
         self._charging_curve: List[List[float]] = []
-        self._idle_curve: List[List[float]] = {}
+        self._idle_curve: List[List[float]] = []
         self._update_curves()
         self._charge_current_persisted: bool = False
         # Bluetooth detection callback
@@ -126,21 +126,31 @@ class VelotricCoordinator(DataUpdateCoordinator):
 
     def _update_curves(self):
         """Update curves from config entry options."""
+        def _coerce_curve(value):
+            """Options may hold curves as JSON strings (options form) or
+            lists (calibration); return the list form or None."""
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value)
+                except (json.JSONDecodeError, TypeError):
+                    return None
+            return value if isinstance(value, list) and value else None
+
         # Get preset
-        preset = self.entry.options.get(CONF_CURVE_PRESET, "velotric_discover2")
-        
+        preset = self.entry.options.get(CONF_CURVE_PRESET, DEFAULT_CURVE_PRESET)
+
         # Check for custom curves
-        custom_charging = self.entry.options.get(CONF_CHARGING_CURVE)
-        custom_idle = self.entry.options.get(CONF_IDLE_CURVE)
-        
-        if custom_charging and isinstance(custom_charging, list):
+        custom_charging = _coerce_curve(self.entry.options.get(CONF_CHARGING_CURVE))
+        custom_idle = _coerce_curve(self.entry.options.get(CONF_IDLE_CURVE))
+
+        if custom_charging:
             self._charging_curve = custom_charging
         elif preset in CURVE_PRESETS:
             self._charging_curve = CURVE_PRESETS[preset]["charging"]
         else:
             self._charging_curve = DEFAULT_CHARGING_CURVE
-            
-        if custom_idle and isinstance(custom_idle, list):
+
+        if custom_idle:
             self._idle_curve = custom_idle
         elif preset in CURVE_PRESETS:
             self._idle_curve = CURVE_PRESETS[preset]["idle"]
@@ -805,6 +815,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "raw_charge_frame": self._raw_charge_frame,
             "raw_battery_detail_frame": self._raw_battery_detail_frame,
             "raw_firmware_frame": self._raw_firmware_frame,
+            "raw_status_frame": self._raw_status_frame,
         }
     
     async def async_get_ride_tuning(self, force: bool = False) -> List[Dict[str, Any]]:

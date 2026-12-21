@@ -67,13 +67,9 @@ class VelotricConfigFlow(ConfigFlow, domain=DOMAIN):
 
             # Determine if input is QR code or MAC
             if device_id:
-                if QR_PATTERN.match(device_id):
-                    match = QR_PATTERN.match(device_id)
-                    if match:
-                        mac = match.group(1).upper()
-                        qr_code = device_id
-                    else:
-                        errors["device_id"] = "invalid_qr_format"
+                if match := QR_PATTERN.match(device_id):
+                    mac = match.group(1).upper()
+                    qr_code = device_id
                 elif MAC_PATTERN.match(device_id):
                     mac = device_id.upper()
                 else:
@@ -241,8 +237,16 @@ class VelotricOptionsFlow(OptionsFlow):
                 else:
                     curve_key = CONF_IDLE_CURVE
 
-                # Get current curve
+                # Get current curve (options may store the JSON-string form
+                # written by the options form; adjust needs the list form)
                 current_curve = self.config_entry.options.get(curve_key, DEFAULT_CHARGING_CURVE if is_charging else DEFAULT_IDLE_CURVE)
+                if isinstance(current_curve, str):
+                    try:
+                        parsed = json.loads(current_curve)
+                    except json.JSONDecodeError:
+                        parsed = None
+                    if isinstance(parsed, list) and parsed:
+                        current_curve = parsed
                 _LOGGER.debug("Current curve (%s): %d points", curve_key, len(current_curve))
 
                 # Adjust curve to match observed SOC at current voltage
@@ -308,6 +312,14 @@ class VelotricOptionsFlow(OptionsFlow):
                     data_schema=self._build_bike_schema(entries, state),
                     errors={"base": "bike_offline"},
                 )
+            if not entries:
+                # Tuning fetch failed and nothing is cached: the form's
+                # slider defaults would write 0 to all four ride modes.
+                return self.async_show_form(
+                    step_id="bike",
+                    data_schema=self._build_bike_schema(entries, state),
+                    errors={"base": "bike_offline"},
+                )
             for prefix, mode_id in modes:
                 values = (
                     int(user_input[f"{prefix}_max_torque"]),
@@ -342,6 +354,10 @@ class VelotricOptionsFlow(OptionsFlow):
             def _to_kmh(mph: float) -> int:
                 return round(mph * 1.60934)
 
+            def _shown_mph(kmh: float) -> int:
+                # Must mirror _to_mph() in _build_bike_schema (clamped + rounded)
+                return max(10, min(30, round(kmh * 0.621371)))
+
             for field, class_no, pedal_key, thr_field, thr_key in (
                 ("speed_class1_pedal", 1, "speed_class1_pedal_kmh", None, None),
                 ("speed_class2_pedal", 2, "speed_class2_pedal_kmh", "speed_class2_throttle", "speed_class2_throttle_kmh"),
@@ -351,6 +367,18 @@ class VelotricOptionsFlow(OptionsFlow):
                 thr_kmh = _to_kmh(float(user_input[thr_field])) if thr_field else None
                 cur_pedal = state.get(pedal_key)
                 cur_thr = state.get(thr_key) if thr_key else None
+                untouched = (
+                    cur_pedal is not None
+                    and float(user_input[field]) == _shown_mph(cur_pedal)
+                    and (
+                        not thr_field
+                        or (cur_thr is not None and float(user_input[thr_field]) == _shown_mph(cur_thr))
+                    )
+                )
+                if untouched:
+                    # Sliders not moved: mph<->km/h rounding would otherwise
+                    # write a slightly different value (e.g. 25 -> 26 km/h).
+                    continue
                 if cur_pedal is not None and pedal_kmh != cur_pedal:
                     await coordinator.async_set_speed_limit_class(class_no, pedal_kmh, thr_kmh)
                 elif thr_key and cur_thr is not None and thr_kmh != cur_thr:

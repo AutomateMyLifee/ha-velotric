@@ -19,6 +19,7 @@ try:
 except AttributeError:
     FIRMWARE_DEVICE_CLASS = None
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.util import dt as dt_util
 from homeassistant.const import (
     PERCENTAGE,
     UnitOfElectricPotential,
@@ -437,8 +438,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         minutes = self._calculate_charge_time()
         if minutes is None or minutes <= 0:
             return None
-        from datetime import datetime, timedelta
-        return (datetime.now() + timedelta(minutes=minutes)).isoformat()
+        from datetime import timedelta
+        return (dt_util.now() + timedelta(minutes=minutes)).isoformat()
 
     @property
     def extra_state_attributes(self) -> Dict[str, Any]:
@@ -563,10 +564,10 @@ class VelotricFirmwareSensor(CoordinatorEntity, SensorEntity):
         labels = {
             "display": "Display",
             "motor": "Motor Controller",
-            "bms": "Battery",
+            "bms": "BMS",
             "bluetooth": "Bluetooth",
             "ui": "UI Display",
-            "manager": "Other",
+            "manager": "Firmware Manager",
         }
         self._attr_name = f"Firmware Version {labels.get(fw_key, fw_key)}"
         self._attr_icon = "mdi:chip"

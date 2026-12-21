@@ -50,7 +50,7 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
         elif key == "assist":
             self._attr_name = "Assist Level"
             self._attr_icon = "mdi:gauge"
-            self._attr_options = list(ASSIST_MODE_LABELS)  # 6 levels: Eco/Trail/Sport/Boost/Off/Turbo
+            self._attr_options = list(ASSIST_MODE_LABELS)  # 5 levels: Off/Eco/Trail/Sport/Boost
         elif key == "auto_off":
             self._attr_name = "Auto Power Off"
             self._attr_icon = "mdi:timer-off-outline"

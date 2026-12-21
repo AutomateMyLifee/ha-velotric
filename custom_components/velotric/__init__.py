@@ -22,10 +22,13 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """
     if entry.version > 3:
         return False
-    options = dict(entry.options)
-    options[CONF_SET_TIME] = True
-    options[CONF_BATTERY_DATA_SOURCE] = "reported"
-    hass.config_entries.async_update_entry(entry, options=options, version=3)
+    if entry.version < 3:
+        options = dict(entry.options)
+        # Fill in v2->v3 defaults only; never overwrite an explicit
+        # user choice (e.g. time-sync disabled or curve-based SOC source)
+        options.setdefault(CONF_SET_TIME, True)
+        options.setdefault(CONF_BATTERY_DATA_SOURCE, "reported")
+        hass.config_entries.async_update_entry(entry, options=options, version=3)
     return True
 
 
@@ -46,19 +49,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Register Bluetooth callback for automatic reconnection when bike is detected
     await coordinator.async_register_ble_callback()
     
-    # Register services
-    async def handle_force_update(call: ServiceCall):
-        """Force an immediate update."""
-        await coordinator.async_request_refresh()
-    
-    async def handle_send_query(call: ServiceCall):
-        """Send a specific query to the bike."""
-        query_type = call.data.get("query_type")
-        if query_type:
-            await coordinator.ble_client.query(query_type)
-    
-    hass.services.async_register(DOMAIN, "force_update", handle_force_update)
-    hass.services.async_register(DOMAIN, "send_query", handle_send_query)
+    # Register services (one set for the whole domain; handlers resolve
+    # coordinators at call time so a second bike entry can't silently take
+    # over and unloaded entries are never touched)
+    if not hass.services.has_service(DOMAIN, "force_update"):
+        async def handle_force_update(call: ServiceCall):
+            """Force an immediate update on all configured bikes."""
+            for coord in list(hass.data.get(DOMAIN, {}).values()):
+                await coord.async_request_refresh()
+
+        async def handle_send_query(call: ServiceCall):
+            """Send a specific query to all configured bikes."""
+            query_type = call.data.get("query_type")
+            if query_type:
+                for coord in list(hass.data.get(DOMAIN, {}).values()):
+                    await coord.ble_client.query(query_type)
+
+        hass.services.async_register(DOMAIN, "force_update", handle_force_update)
+        hass.services.async_register(DOMAIN, "send_query", handle_send_query)
     
     # Listen for options updates
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -76,7 +84,15 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    coordinator: VelotricCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
+    coordinators: dict = hass.data[DOMAIN]
+    coordinator: VelotricCoordinator = coordinators.pop(entry.entry_id)
     await coordinator.async_shutdown()
-    
+
+    # Remove domain services when the last entry goes away so they never
+    # point at unloaded coordinators.
+    if not coordinators:
+        for service in ("force_update", "send_query"):
+            if hass.services.has_service(DOMAIN, service):
+                hass.services.async_remove(DOMAIN, service)
+
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

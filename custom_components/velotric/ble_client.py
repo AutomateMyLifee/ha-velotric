@@ -21,7 +21,7 @@ from .const import (
     CMD_AUTH_CHALLENGE, CMD_AUTH_ACK, CMD_RESPONSE,
     CMD_QUERY, QUERY_BATTERY, QUERY_RIDING, QUERY_BATTERY_DETAIL, QUERY_CHARGE,
     CMD_FIRMWARE, CMD_FIRMWARE_RESP,
-    AUTH_FRAMES_BASE, QUERY_FRAMES,
+    AUTH_FRAMES_BASE, AUTH_FRAMES, QUERY_FRAMES,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -115,6 +115,9 @@ class VelotricBLEClient:
         self.cccd_char: Optional[BleakGATTCharacteristic] = None
         self._notification_callback: Optional[Callable[[VelotricFrame], Awaitable[None]]] = None
         self._response_queue: asyncio.Queue = asyncio.Queue()
+        # Keep strong references to notification-callback tasks so they are
+        # not garbage-collected mid-flight and their exceptions surface.
+        self._background_tasks: set = set()
         # Serialize all frame traffic: without this, a poll query can
         # drain the response queue while a write handshake is in
         # flight and eat its ack (setting applied but reported failed).
@@ -185,7 +188,9 @@ class VelotricBLEClient:
         frames = VelotricFrame.parse(bytes(data))
         for frame in frames:
             if self._notification_callback:
-                asyncio.create_task(self._notification_callback(frame))
+                task = asyncio.create_task(self._notification_callback(frame))
+                self._background_tasks.add(task)
+                task.add_done_callback(self._background_tasks.discard)
             if frame.cmd in (CMD_AUTH_ACK, CMD_RESPONSE, 0x19, 0x83, 0x73, 0x51, 0x81, 0x15, 0x71, 0xA1, 0xA2, 0xA5, 0xA6, 0xAD, 0x7C, 0x7D):
                 try:
                     self._response_queue.put_nowait(frame)
@@ -272,6 +277,15 @@ class VelotricBLEClient:
                     i,
                     verdict,
                 )
+                if verdict == 0x01:
+                    # Bike explicitly rejected the binding key; further frames
+                    # are pointless and the failure would only surface later
+                    # as a confusing "no valid responses this poll".
+                    _LOGGER.warning(
+                        "Auth challenge %d rejected by bike (binding key invalid); aborting auth",
+                        i,
+                    )
+                    return False
             elif not ack_frames:
                 _LOGGER.info("Auth frame %d ACK not received, continuing", i)
             await asyncio.sleep(0.3)
@@ -397,11 +411,11 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
         result['raw'] = data.hex()
 
     elif sub_cmd == 0x04:  # Charge status
+        # Charger max current: every capture (0x73 sub 04) reports the stock
+        # charger's 2170 mA and no other charger has been observed; until a
+        # capture shows the real field offset, report the stock value rather
+        # than run a scan that can only ever find 2170.
         max_current_ma = 2170
-        for i in range(len(data) - 1):
-            if data[i] == 0x08 and data[i + 1] == 0x7a:
-                max_current_ma = (data[i] << 8) | data[i + 1]
-                break
 
         cable_connected = False
         charge_active = False
@@ -412,8 +426,6 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
         actual_current_raw = None
         if len(data) >= 15:
             actual_current_raw = data[14]
-        elif len(data) >= 16:
-            actual_current_raw = data[15]
 
         # Controller temperature (deg F): payload[16] (triplicated at
         # 16/18/19 in captures; matches decoded control-temp snapshots)
