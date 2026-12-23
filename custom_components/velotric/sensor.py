@@ -283,7 +283,10 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         self._attr_name = SENSOR_TYPES[sensor_key]["name"]
         self._attr_icon = SENSOR_TYPES[sensor_key].get("icon")
         self._attr_device_class = SENSOR_TYPES[sensor_key].get("device_class")
-        self._attr_state_class = SensorStateClass.MEASUREMENT
+        # state_class MEASUREMENT is incompatible with timestamp device_class;
+        # only set it for sensors without a timestamp device_class
+        if self._attr_device_class != SensorDeviceClass.TIMESTAMP:
+            self._attr_state_class = SensorStateClass.MEASUREMENT
 
         # Diagnostic sensors - set entity_category from SENSOR_TYPES if defined
         sensor_type = SENSOR_TYPES.get(sensor_key, {})
@@ -433,13 +436,13 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
 
         return _charge_time_minutes(current_soc, charge_current_a)
 
-    def _calculate_charge_complete(self) -> Optional[str]:
-        """Calculate ISO datetime when charge will complete."""
+    def _calculate_charge_complete(self) -> Optional[datetime]:
+        """Calculate datetime when charge will complete."""
         minutes = self._calculate_charge_time()
         if minutes is None or minutes <= 0:
             return None
-        from datetime import timedelta
-        return (dt_util.now() + timedelta(minutes=minutes)).isoformat()
+        from datetime import datetime, timedelta
+        return dt_util.now() + timedelta(minutes=minutes)
 
     @property
     def extra_state_attributes(self) -> Dict[str, Any]:

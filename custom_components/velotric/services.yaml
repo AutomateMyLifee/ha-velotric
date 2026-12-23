@@ -1,7 +1,7 @@
-velotric.force_update:
+force_update:
   name: Force Update
   description: Force an immediate data update from all configured Velotric bikes
-velotric.send_query:
+send_query:
   name: Send Query
   description: Send a specific query command to all configured Velotric bikes
   fields:

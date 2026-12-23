@@ -295,6 +295,15 @@ class VelotricOptionsFlow(OptionsFlow):
         coordinator = self.hass.data[DOMAIN].get(self.config_entry.entry_id)
         entries: dict[int, dict[str, Any]] = {}
         if coordinator is not None:
+            # If bike is offline, try to connect with a longer timeout
+            if not coordinator.is_online:
+                _LOGGER.debug("Bike offline, attempting to connect for ride tuning...")
+                try:
+                    # The coordinator's _async_setup handles connection with retries
+                    await coordinator._async_setup()
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.warning("Failed to connect to bike for ride tuning")
+            
             try:
                 tuning = await coordinator.async_get_ride_tuning()
             except Exception:  # pylint: disable=broad-except
