@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import asyncio
 from typing import Any
 
 import voluptuous as vol
@@ -295,12 +296,14 @@ class VelotricOptionsFlow(OptionsFlow):
         coordinator = self.hass.data[DOMAIN].get(self.config_entry.entry_id)
         entries: dict[int, dict[str, Any]] = {}
         if coordinator is not None:
-            # If bike is offline, try to connect with a longer timeout
+            # If bike is offline, try to connect with a longer timeout (90s)
             if not coordinator.is_online:
                 _LOGGER.debug("Bike offline, attempting to connect for ride tuning...")
                 try:
                     # The coordinator's _async_setup handles connection with retries
-                    await coordinator._async_setup()
+                    await asyncio.wait_for(coordinator._async_setup(), timeout=90.0)
+                except asyncio.TimeoutError:
+                    _LOGGER.warning("Connection attempt timed out after 90 seconds")
                 except Exception:  # pylint: disable=broad-except
                     _LOGGER.warning("Failed to connect to bike for ride tuning")
             
