@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Velotric E-Bike 设置",
+        "description": "输入自行车的二维码或 MAC 地址以进行连接。",
+        "data": {
+          "device_id": "二维码或 MAC 地址"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "已发现 Velotric",
+        "description": "已发现 {name}（{mac}）。添加此设备？"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Velotric 选项",
+        "description": "选择要配置的设置。",
+        "menu_options": {
+          "general": "常规设置",
+          "bike": "自行车设置（骑行调校）"
+        }
+      },
+      "general": {
+        "title": "常规设置",
+        "description": "配置轮询间隔、电池数据源、电压曲线和离线超时。",
+        "data": {
+          "poll_interval": "轮询间隔（秒）",
+          "battery_data_source": "电池数据源",
+          "curve_preset": "电压曲线预设",
+          "charging_curve": "自定义充电曲线（JSON）",
+          "idle_curve": "自定义待机曲线（JSON）",
+          "offline_timeout": "离线超时（秒）",
+          "charge_current_a": "充电电流（安培）",
+          "set_time": "将自行车时钟设置为 Home Assistant 时间",
+          "calibrate": "按当前 SOC 校准"
+        }
+      },
+      "calibrate": {
+        "title": "校准电压曲线",
+        "description": "输入自行车显示屏/应用中显示的 SOC。曲线将自动调整以匹配当前电芯电压。",
+        "data": {
+          "observed_soc": "自行车显示屏显示的 SOC（%）",
+          "avg_cell_voltage": "当前平均电芯电压（V）",
+          "is_charging": "当前正在充电"
+        }
+      },
+      "bike": {
+        "title": "自行车骑行调校",
+        "description": "骑行调校值从自行车读取并写入自行车。自行车必须开机并已连接。",
+        "data": {
+          "eco_max_torque": "Eco 最大扭矩（%）",
+          "eco_assistance": "Eco 助力（%）",
+          "eco_assisted_start": "Eco 起步助力",
+          "trail_max_torque": "Trail 最大扭矩（%）",
+          "trail_assistance": "Trail 助力（%）",
+          "trail_assisted_start": "Trail 起步助力",
+          "sport_max_torque": "Sport 最大扭矩（%）",
+          "sport_assistance": "Sport 助力（%）",
+          "sport_assisted_start": "Sport 起步助力",
+          "boost_max_torque": "Boost 最大扭矩（%）",
+          "boost_assistance": "Boost 助力（%）",
+          "boost_assisted_start": "Boost 起步助力",
+          "heading_ride_tuning": "骑行调校",
+          "heading_experience": "体验",
+          "heading_throttle_sync": "转把同步",
+          "heading_speed_limits": "速度限制",
+          "experience_riding": "骑行体验",
+          "experience_throttle": "转把体验",
+          "throttle_sync_torque": "转把同步扭矩",
+          "throttle_sync_cadence": "转把同步踏频",
+          "speed_class1_pedal": "1 级踏板速度上限（mph）",
+          "speed_class2_pedal": "2 级踏板速度上限（mph）",
+          "speed_class2_throttle": "2 级转把速度上限（mph）",
+          "speed_class3_pedal": "3 级踏板速度上限（mph）"
+        },
+        "menu_title": "自行车骑行调校"
+      }
+    },
+    "error": {
+      "invalid_json": "请输入有效的 JSON。",
+      "calibration_failed": "校准失败。请查看日志了解详情。",
+      "bike_offline": "自行车离线。请打开自行车电源，等待其连接，然后重试。"
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Tempo 电压曲线",
+        "reported": "报告的电池电量"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Tempo 电压曲线"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "电池",
+        "riding": "骑行",
+        "battery_detail": "电池详情",
+        "charge": "充电",
+        "firmware": "固件",
+        "status": "状态",
+        "ride_tuning": "骑行调校"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "自动灯光"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "充电完成时间"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "强制更新",
+      "description": "强制立即更新所有已配置 Velotric 自行车的数据"
+    },
+    "send_query": {
+      "name": "发送查询",
+      "description": "向所有已配置的 Velotric 自行车发送特定查询命令",
+      "fields": {
+        "query_type": {
+          "name": "查询类型",
+          "description": "要发送的查询类型"
+        }
+      }
+    }
+  }
+}

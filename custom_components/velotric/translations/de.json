@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Velotric E-Bike Einrichtung",
+        "description": "QR-Code oder MAC-Adresse deines Fahrrads eingeben, um eine Verbindung herzustellen.",
+        "data": {
+          "device_id": "QR-Code oder MAC-Adresse"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Velotric gefunden",
+        "description": "{name} ({mac}) gefunden. Dieses Gerät hinzufügen?"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Velotric-Optionen",
+        "description": "Auswählen, welche Einstellungen konfiguriert werden sollen.",
+        "menu_options": {
+          "general": "Allgemeine Einstellungen",
+          "bike": "Fahrradeinstellungen (Fahrabstimmung)"
+        }
+      },
+      "general": {
+        "title": "Allgemeine Einstellungen",
+        "description": "Abfrageintervall, Batteriequellen, Spannungskurven und Offline-Timeout konfigurieren.",
+        "data": {
+          "poll_interval": "Abfrageintervall (Sekunden)",
+          "battery_data_source": "Quelle der Batteriedaten",
+          "curve_preset": "Voreinstellung der Spannungskurve",
+          "charging_curve": "Benutzerdefinierte Ladekurve (JSON)",
+          "idle_curve": "Benutzerdefinierte Leerlaufkurve (JSON)",
+          "offline_timeout": "Offline-Timeout (Sekunden)",
+          "charge_current_a": "Ladestrom (Ampere)",
+          "set_time": "Fahrraduhr auf Home-Assistant-Zeit setzen",
+          "calibrate": "Bei aktuellem SOC kalibrieren"
+        }
+      },
+      "calibrate": {
+        "title": "Spannungskurve kalibrieren",
+        "description": "Den auf dem Raddisplay/in der App angezeigten SOC eingeben. Die Kurven passen sich automatisch an die aktuelle Zellspannung an.",
+        "data": {
+          "observed_soc": "Beobachteter SOC vom Raddisplay (%)",
+          "avg_cell_voltage": "Aktuelle durchschnittliche Zellspannung (V)",
+          "is_charging": "Wird gerade geladen"
+        }
+      },
+      "bike": {
+        "title": "Fahrabstimmung des Fahrrads",
+        "description": "Die Fahrabstimmungswerte werden vom Fahrrad gelesen und auf dem Fahrrad geschrieben. Das Fahrrad muss eingeschaltet und verbunden sein.",
+        "data": {
+          "eco_max_torque": "Maximales Drehmoment Eco (%)",
+          "eco_assistance": "Unterstützung Eco (%)",
+          "eco_assisted_start": "Anfahrunterstützung Eco",
+          "trail_max_torque": "Maximales Drehmoment Trail (%)",
+          "trail_assistance": "Unterstützung Trail (%)",
+          "trail_assisted_start": "Anfahrunterstützung Trail",
+          "sport_max_torque": "Maximales Drehmoment Sport (%)",
+          "sport_assistance": "Unterstützung Sport (%)",
+          "sport_assisted_start": "Anfahrunterstützung Sport",
+          "boost_max_torque": "Maximales Drehmoment Boost (%)",
+          "boost_assistance": "Unterstützung Boost (%)",
+          "boost_assisted_start": "Anfahrunterstützung Boost",
+          "heading_ride_tuning": "Fahrabstimmung",
+          "heading_experience": "Fahrgefühl",
+          "heading_throttle_sync": "Gassynchronisation",
+          "heading_speed_limits": "Geschwindigkeitsbegrenzungen",
+          "experience_riding": "Fahrgefühl beim Fahren",
+          "experience_throttle": "Fahrgefühl beim Gas",
+          "throttle_sync_torque": "Drehmoment der Gassynchronisation",
+          "throttle_sync_cadence": "Trittfrequenz der Gassynchronisation",
+          "speed_class1_pedal": "Tretgeschwindigkeitsbegrenzung Klasse 1 (mph)",
+          "speed_class2_pedal": "Tretgeschwindigkeitsbegrenzung Klasse 2 (mph)",
+          "speed_class2_throttle": "Gasgeschwindigkeitsbegrenzung Klasse 2 (mph)",
+          "speed_class3_pedal": "Tretgeschwindigkeitsbegrenzung Klasse 3 (mph)"
+        },
+        "menu_title": "Fahrabstimmung des Fahrrads"
+      }
+    },
+    "error": {
+      "invalid_json": "Gültiges JSON eingeben.",
+      "calibration_failed": "Kalibrierung fehlgeschlagen. Details in den Protokollen.",
+      "bike_offline": "Fahrrad ist offline. Fahrrad einschalten, auf Verbindung warten und erneut versuchen."
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Tempo-Spannungskurve",
+        "reported": "Gemeldeter Batteriestand"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Tempo-Spannungskurve"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Batterie",
+        "riding": "Fahrdaten",
+        "battery_detail": "Batteriedetails",
+        "charge": "Ladestatus",
+        "firmware": "Firmware",
+        "status": "Status",
+        "ride_tuning": "Fahrabstimmung"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "Automatisches Licht"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Ladefertig um"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Aktualisierung erzwingen",
+      "description": "Eine sofortige Datenaktualisierung aller konfigurierten Velotric-Fahrräder erzwingen"
+    },
+    "send_query": {
+      "name": "Abfrage senden",
+      "description": "Eine bestimmte Abfrage an alle konfigurierten Velotric-Fahrräder senden",
+      "fields": {
+        "query_type": {
+          "name": "Abfragetyp",
+          "description": "Der zu sendende Abfragetyp"
+        }
+      }
+    }
+  }
+}

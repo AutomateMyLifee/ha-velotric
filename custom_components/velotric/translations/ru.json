@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Настройка Velotric E-Bike",
+        "description": "Введите QR-код или MAC-адрес велосипеда для подключения.",
+        "data": {
+          "device_id": "QR-код или MAC-адрес"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Velotric найден",
+        "description": "Найден {name} ({mac}). Добавить это устройство?"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Настройки Velotric",
+        "description": "Выберите, какие параметры настроить.",
+        "menu_options": {
+          "general": "Общие настройки",
+          "bike": "Настройки велосипеда (подстройка езды)"
+        }
+      },
+      "general": {
+        "title": "Общие настройки",
+        "description": "Настройте интервал опроса, источник данных батареи, кривые напряжения и тайм-аут офлайн.",
+        "data": {
+          "poll_interval": "Интервал опроса (секунды)",
+          "battery_data_source": "Источник данных батареи",
+          "curve_preset": "Пресет кривой напряжения",
+          "charging_curve": "Пользовательская кривая зарядки (JSON)",
+          "idle_curve": "Пользовательская кривая холостого хода (JSON)",
+          "offline_timeout": "Тайм-аут офлайн (секунды)",
+          "charge_current_a": "Ток зарядки (амперы)",
+          "set_time": "Установить время на велосипеде по часам Home Assistant",
+          "calibrate": "Калибровать по текущему SOC"
+        }
+      },
+      "calibrate": {
+        "title": "Калибровать кривую напряжения",
+        "description": "Введите SOC, отображаемый на дисплее или в приложении велосипеда. Кривые автоматически подстроятся под текущее напряжение ячеек.",
+        "data": {
+          "observed_soc": "Наблюдаемый SOC с дисплея велосипеда (%)",
+          "avg_cell_voltage": "Текущее среднее напряжение ячеек (V)",
+          "is_charging": "Сейчас заряжается"
+        }
+      },
+      "bike": {
+        "title": "Подстройка езды велосипеда",
+        "description": "Значения настройки езды считываются с велосипеда и записываются на велосипед. Велосипед должен быть включён и подключён.",
+        "data": {
+          "eco_max_torque": "Максимальный крутящий момент Eco (%)",
+          "eco_assistance": "Уровень помощи Eco (%)",
+          "eco_assisted_start": "Старт с помощью Eco",
+          "trail_max_torque": "Максимальный крутящий момент Trail (%)",
+          "trail_assistance": "Уровень помощи Trail (%)",
+          "trail_assisted_start": "Старт с помощью Trail",
+          "sport_max_torque": "Максимальный крутящий момент Sport (%)",
+          "sport_assistance": "Уровень помощи Sport (%)",
+          "sport_assisted_start": "Старт с помощью Sport",
+          "boost_max_torque": "Максимальный крутящий момент Boost (%)",
+          "boost_assistance": "Уровень помощи Boost (%)",
+          "boost_assisted_start": "Старт с помощью Boost",
+          "heading_ride_tuning": "Настройки езды",
+          "heading_experience": "Ощущения",
+          "heading_throttle_sync": "Синхронизация газа",
+          "heading_speed_limits": "Ограничения скорости",
+          "experience_riding": "Ощущения от езды",
+          "experience_throttle": "Ощущения от газа",
+          "throttle_sync_torque": "Крутящий момент синхронизации газа",
+          "throttle_sync_cadence": "Каденция синхронизации газа",
+          "speed_class1_pedal": "Ограничение скорости педалирования Класс 1 (mph)",
+          "speed_class2_pedal": "Ограничение скорости педалирования Класс 2 (mph)",
+          "speed_class2_throttle": "Ограничение скорости газа Класс 2 (mph)",
+          "speed_class3_pedal": "Ограничение скорости педалирования Класс 3 (mph)"
+        },
+        "menu_title": "Подстройка езды велосипеда"
+      }
+    },
+    "error": {
+      "invalid_json": "Введите корректный JSON.",
+      "calibration_failed": "Ошибка калибровки. Подробности в журналах.",
+      "bike_offline": "Велосипед офлайн. Включите велосипед, дождитесь подключения и повторите попытку."
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Кривая напряжения Tempo",
+        "reported": "Сообщаемый уровень заряда"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Кривая напряжения Tempo"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Батарея",
+        "riding": "Езда",
+        "battery_detail": "Подробности батареи",
+        "charge": "Зарядка",
+        "firmware": "Прошивка",
+        "status": "Статус",
+        "ride_tuning": "Настройки езды"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "Автоматический свет"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Зарядка завершится в"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Принудительное обновление",
+      "description": "Принудительно обновить данные всех настроенных велосипедов Velotric"
+    },
+    "send_query": {
+      "name": "Отправить запрос",
+      "description": "Отправить определённый запрос-команду всем настроенным велосипедам Velotric",
+      "fields": {
+        "query_type": {
+          "name": "Тип запроса",
+          "description": "Тип отправляемого запроса"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konfiguracja Velotric E-Bike",
+        "description": "Wprowadź kod QR lub adres MAC roweru, aby się połączyć.",
+        "data": {
+          "device_id": "Kod QR lub adres MAC"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Znaleziono Velotric",
+        "description": "Znaleziono {name} ({mac}). Dodać to urządzenie?"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Velotric",
+        "description": "Wybierz, które ustawienia skonfigurować.",
+        "menu_options": {
+          "general": "Ustawienia ogólne",
+          "bike": "Ustawienia roweru (dostrojenie jazdy)"
+        }
+      },
+      "general": {
+        "title": "Ustawienia ogólne",
+        "description": "Skonfiguruj interwał odpytywania, źródło danych baterii, krzywe napięcia i limit czasu offline.",
+        "data": {
+          "poll_interval": "Interwał odpytywania (sekundy)",
+          "battery_data_source": "Źródło danych baterii",
+          "curve_preset": "Preset krzywej napięcia",
+          "charging_curve": "Niestandardowa krzywa ładowania (JSON)",
+          "idle_curve": "Niestandardowa krzywa jałowa (JSON)",
+          "offline_timeout": "Limit czasu offline (sekundy)",
+          "charge_current_a": "Prąd ładowania (ampery)",
+          "set_time": "Ustaw zegar roweru na czas Home Assistant",
+          "calibrate": "Kalibruj przy bieżącym SOC"
+        }
+      },
+      "calibrate": {
+        "title": "Kalibracja krzywej napięcia",
+        "description": "Wprowadź SOC wyświetlany na wyświetlaczu roweru lub w aplikacji. Krzywe automatycznie dostosują się do bieżącego napięcia ogniw.",
+        "data": {
+          "observed_soc": "Zauważony SOC z wyświetlacza roweru (%)",
+          "avg_cell_voltage": "Bieżące średnie napięcie ogniw (V)",
+          "is_charging": "Aktualnie ładuje się"
+        }
+      },
+      "bike": {
+        "title": "Dostrojenie jazdy roweru",
+        "description": "Wartości dostrojenia jazdy są odczytywane z roweru i zapisywane w rowerze. Rower musi być włączony i połączony.",
+        "data": {
+          "eco_max_torque": "Maksymalny moment Eco (%)",
+          "eco_assistance": "Wspomaganie Eco (%)",
+          "eco_assisted_start": "Start ze wspomaganiem Eco",
+          "trail_max_torque": "Maksymalny moment Trail (%)",
+          "trail_assistance": "Wspomaganie Trail (%)",
+          "trail_assisted_start": "Start ze wspomaganiem Trail",
+          "sport_max_torque": "Maksymalny moment Sport (%)",
+          "sport_assistance": "Wspomaganie Sport (%)",
+          "sport_assisted_start": "Start ze wspomaganiem Sport",
+          "boost_max_torque": "Maksymalny moment Boost (%)",
+          "boost_assistance": "Wspomaganie Boost (%)",
+          "boost_assisted_start": "Start ze wspomaganiem Boost",
+          "heading_ride_tuning": "Dostrojenie jazdy",
+          "heading_experience": "Odczucia",
+          "heading_throttle_sync": "Synchronizacja gazu",
+          "heading_speed_limits": "Limity prędkości",
+          "experience_riding": "Odczucia z jazdy",
+          "experience_throttle": "Odczucia z gazu",
+          "throttle_sync_torque": "Moment synchronizacji gazu",
+          "throttle_sync_cadence": "Kadencja synchronizacji gazu",
+          "speed_class1_pedal": "Limit prędkości pedałowania Klasa 1 (mph)",
+          "speed_class2_pedal": "Limit prędkości pedałowania Klasa 2 (mph)",
+          "speed_class2_throttle": "Limit prędkości gazu Klasa 2 (mph)",
+          "speed_class3_pedal": "Limit prędkości pedałowania Klasa 3 (mph)"
+        },
+        "menu_title": "Dostrojenie jazdy roweru"
+      }
+    },
+    "error": {
+      "invalid_json": "Wprowadź poprawny JSON.",
+      "calibration_failed": "Kalibracja nie powiodła się. Sprawdź dzienniki, aby uzyskać szczegóły.",
+      "bike_offline": "Rower jest offline. Włącz rower, poczekaj na połączenie i spróbuj ponownie."
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Krzywa napięcia Tempo",
+        "reported": "Raportowany poziom baterii"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Krzywa napięcia Tempo"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Bateria",
+        "riding": "Jazda",
+        "battery_detail": "Szczegóły baterii",
+        "charge": "Ładowanie",
+        "firmware": "Oprogramowanie układowe",
+        "status": "Status",
+        "ride_tuning": "Dostrojenie jazdy"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "Automatyczne światło"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Koniec ładowania o"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Wymuś aktualizację",
+      "description": "Wymuś natychmiastową aktualizację danych wszystkich skonfigurowanych rowerów Velotric"
+    },
+    "send_query": {
+      "name": "Wyślij zapytanie",
+      "description": "Wyślij konkretne polecenie zapytania do wszystkich skonfigurowanych rowerów Velotric",
+      "fields": {
+        "query_type": {
+          "name": "Typ zapytania",
+          "description": "Typ zapytania do wysłania"
+        }
+      }
+    }
+  }
+}

@@ -99,6 +99,24 @@ Settings → Devices & Services → Velotric → Configure
 - `velotric.force_update` — force immediate data update
 - `velotric.send_query` — send a specific query (battery, riding, charge, firmware)
 
+## Translations
+
+The configuration UI, services, and entity names are translated into the languages below. English is the source language and fallback for any missing string.
+
+- English (`en`)
+- German (`de`)
+- French (`fr`)
+- Dutch (`nl`)
+- Simplified Chinese (`zh-Hans`)
+- Italian (`it`)
+- Spanish (`es`)
+- Polish (`pl`)
+- Brazilian Portuguese (`pt-BR`)
+- Swedish (`sv`)
+- Russian (`ru`)
+
+Product terms shown on the bike display (Velotric, Tempo, and the Eco / Trail / Sport / Boost ride modes) are intentionally left in English.
+
 ## License
 
 GPL v3

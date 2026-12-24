@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Velotric E-Bike configuratie",
+        "description": "Voer de QR-code of het MAC-adres van je fiets in om verbinding te maken.",
+        "data": {
+          "device_id": "QR-code of MAC-adres"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Velotric gevonden",
+        "description": "{name} ({mac}) gevonden. Dit apparaat toevoegen?"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Velotric-opties",
+        "description": "Kies welke instellingen je wilt configureren.",
+        "menu_options": {
+          "general": "Algemene instellingen",
+          "bike": "Fietsinstellingen (rijinstellingen)"
+        }
+      },
+      "general": {
+        "title": "Algemene instellingen",
+        "description": "Configureer poll-interval, bron van batterijgegevens, spanningscurven en offlinetime-out.",
+        "data": {
+          "poll_interval": "Poll-interval (seconden)",
+          "battery_data_source": "Bron van batterijgegevens",
+          "curve_preset": "Voorinstelling spanningscurve",
+          "charging_curve": "Aangepaste laadcurve (JSON)",
+          "idle_curve": "Aangepaste inactieve curve (JSON)",
+          "offline_timeout": "Offlinetime-out (seconden)",
+          "charge_current_a": "Laadstroom (ampère)",
+          "set_time": "Fietsklok instellen op Home Assistant-tijd",
+          "calibrate": "Kalibreren bij huidige SOC"
+        }
+      },
+      "calibrate": {
+        "title": "Spanningscurve kalibreren",
+        "description": "Voer de SOC in die op het display van je fiets/app wordt weergegeven. De curven passen zich automatisch aan de huidige celspanning aan.",
+        "data": {
+          "observed_soc": "Genoteerde SOC van fietsdisplay (%)",
+          "avg_cell_voltage": "Huidige gemiddelde celspanning (V)",
+          "is_charging": "Momenteel aan het laden"
+        }
+      },
+      "bike": {
+        "title": "Rijinstellingen van de fiets",
+        "description": "Rijinstellingswaarden worden van de fiets gelezen en naar de fiets geschreven. De fiets moet aan en verbonden zijn.",
+        "data": {
+          "eco_max_torque": "Maximaal koppel Eco (%)",
+          "eco_assistance": "Ondersteuning Eco (%)",
+          "eco_assisted_start": "Startondersteuning Eco",
+          "trail_max_torque": "Maximaal koppel Trail (%)",
+          "trail_assistance": "Ondersteuning Trail (%)",
+          "trail_assisted_start": "Startondersteuning Trail",
+          "sport_max_torque": "Maximaal koppel Sport (%)",
+          "sport_assistance": "Ondersteuning Sport (%)",
+          "sport_assisted_start": "Startondersteuning Sport",
+          "boost_max_torque": "Maximaal koppel Boost (%)",
+          "boost_assistance": "Ondersteuning Boost (%)",
+          "boost_assisted_start": "Startondersteuning Boost",
+          "heading_ride_tuning": "Rijinstellingen",
+          "heading_experience": "Beleving",
+          "heading_throttle_sync": "Gassynchronisatie",
+          "heading_speed_limits": "Snelheidslimieten",
+          "experience_riding": "Rijbeleving",
+          "experience_throttle": "Gasbeleving",
+          "throttle_sync_torque": "Koppel voor gassynchronisatie",
+          "throttle_sync_cadence": "Trapfrequentie voor gassynchronisatie",
+          "speed_class1_pedal": "Snelheidslimiet trapondersteuning Klasse 1 (mph)",
+          "speed_class2_pedal": "Snelheidslimiet trapondersteuning Klasse 2 (mph)",
+          "speed_class2_throttle": "Snelheidslimiet gas Klasse 2 (mph)",
+          "speed_class3_pedal": "Snelheidslimiet trapondersteuning Klasse 3 (mph)"
+        },
+        "menu_title": "Rijinstellingen van de fiets"
+      }
+    },
+    "error": {
+      "invalid_json": "Voer geldige JSON in.",
+      "calibration_failed": "Kalibratie mislukt. Controleer logboeken voor details.",
+      "bike_offline": "Fiets is offline. Zet de fiets aan, wacht tot deze verbonden is en probeer het opnieuw."
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Tempo-spanningscurve",
+        "reported": "Gerapporteerd batterijniveau"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Tempo-spanningscurve"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Batterij",
+        "riding": "Rijden",
+        "battery_detail": "Batterijdetails",
+        "charge": "Opladen",
+        "firmware": "Firmware",
+        "status": "Status",
+        "ride_tuning": "Rijinstellingen"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "Automatisch licht"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Opladen klaar om"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Update forceren",
+      "description": "Een directe data-update forceren van alle geconfigureerde Velotric-fietsen"
+    },
+    "send_query": {
+      "name": "Vraag versturen",
+      "description": "Een specifieke query versturen naar alle geconfigureerde Velotric-fietsen",
+      "fields": {
+        "query_type": {
+          "name": "Soort vraag",
+          "description": "Het type vraag dat moet worden verstuurd"
+        }
+      }
+    }
+  }
+}

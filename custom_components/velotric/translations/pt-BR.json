@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configuração Velotric E-Bike",
+        "description": "Digite o código QR ou o endereço MAC da sua bicicleta para conectar.",
+        "data": {
+          "device_id": "Código QR ou endereço MAC"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Velotric encontrada",
+        "description": "{name} ({mac}) encontrada. Adicionar este dispositivo?"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opções da Velotric",
+        "description": "Escolha quais configurações ajustar.",
+        "menu_options": {
+          "general": "Configurações gerais",
+          "bike": "Configurações da bicicleta (ajustes de pilotagem)"
+        }
+      },
+      "general": {
+        "title": "Configurações gerais",
+        "description": "Configure o intervalo de consulta, a fonte de dados da bateria, as curvas de tensão e o tempo limite offline.",
+        "data": {
+          "poll_interval": "Intervalo de consulta (segundos)",
+          "battery_data_source": "Fonte de dados da bateria",
+          "curve_preset": "Predefinição da curva de tensão",
+          "charging_curve": "Curva de carga personalizada (JSON)",
+          "idle_curve": "Curva de inatividade personalizada (JSON)",
+          "offline_timeout": "Tempo limite offline (segundos)",
+          "charge_current_a": "Corrente de carga (amperes)",
+          "set_time": "Definir o relógio da bicicleta para o horário do Home Assistant",
+          "calibrate": "Calibrar no SOC atual"
+        }
+      },
+      "calibrate": {
+        "title": "Calibrar curva de tensão",
+        "description": "Digite o SOC mostrado no display ou no app da bicicleta. As curvas se ajustarão automaticamente para corresponder à tensão atual das células.",
+        "data": {
+          "observed_soc": "SOC observado no display da bicicleta (%)",
+          "avg_cell_voltage": "Tensão média atual das células (V)",
+          "is_charging": "Carregando no momento"
+        }
+      },
+      "bike": {
+        "title": "Ajustes de pilotagem da bicicleta",
+        "description": "Os valores de ajuste de pilotagem são lidos da bicicleta e gravados na bicicleta. A bicicleta deve estar ligada e conectada.",
+        "data": {
+          "eco_max_torque": "Torque máximo Eco (%)",
+          "eco_assistance": "Assistência Eco (%)",
+          "eco_assisted_start": "Partida assistida Eco",
+          "trail_max_torque": "Torque máximo Trail (%)",
+          "trail_assistance": "Assistência Trail (%)",
+          "trail_assisted_start": "Partida assistida Trail",
+          "sport_max_torque": "Torque máximo Sport (%)",
+          "sport_assistance": "Assistência Sport (%)",
+          "sport_assisted_start": "Partida assistida Sport",
+          "boost_max_torque": "Torque máximo Boost (%)",
+          "boost_assistance": "Assistência Boost (%)",
+          "boost_assisted_start": "Partida assistida Boost",
+          "heading_ride_tuning": "Ajustes de pilotagem",
+          "heading_experience": "Experiência",
+          "heading_throttle_sync": "Sincronização do acelerador",
+          "heading_speed_limits": "Limites de velocidade",
+          "experience_riding": "Experiência de pilotagem",
+          "experience_throttle": "Experiência do acelerador",
+          "throttle_sync_torque": "Torque de sincronização do acelerador",
+          "throttle_sync_cadence": "Cadência de sincronização do acelerador",
+          "speed_class1_pedal": "Limite de velocidade de pedaleio Classe 1 (mph)",
+          "speed_class2_pedal": "Limite de velocidade de pedaleio Classe 2 (mph)",
+          "speed_class2_throttle": "Limite de velocidade do acelerador Classe 2 (mph)",
+          "speed_class3_pedal": "Limite de velocidade de pedaleio Classe 3 (mph)"
+        },
+        "menu_title": "Ajustes de pilotagem da bicicleta"
+      }
+    },
+    "error": {
+      "invalid_json": "Digite um JSON válido.",
+      "calibration_failed": "Falha na calibração. Verifique os logs para mais detalhes.",
+      "bike_offline": "A bicicleta está offline. Ligue a bicicleta, aguarde a conexão e tente novamente."
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Curva de tensão Tempo",
+        "reported": "Nível de bateria reportado"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Curva de tensão Tempo"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Bateria",
+        "riding": "Pilotagem",
+        "battery_detail": "Detalhes da bateria",
+        "charge": "Carga",
+        "firmware": "Firmware",
+        "status": "Status",
+        "ride_tuning": "Ajustes de pilotagem"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "Luz automática"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Carga completa às"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Forçar atualização",
+      "description": "Forçar uma atualização imediata de dados de todas as bicicletas Velotric configuradas"
+    },
+    "send_query": {
+      "name": "Enviar consulta",
+      "description": "Enviar um comando de consulta específico para todas as bicicletas Velotric configuradas",
+      "fields": {
+        "query_type": {
+          "name": "Tipo de consulta",
+          "description": "O tipo de consulta a ser enviada"
+        }
+      }
+    }
+  }
+}

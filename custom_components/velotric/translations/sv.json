@@ -1,0 +1,142 @@
+{
+  "title": "Velotric E-Bike",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konfiguration av Velotric E-Bike",
+        "description": "Ange cykelns QR-kod eller MAC-adress för att ansluta.",
+        "data": {
+          "device_id": "QR-kod eller MAC-adress"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Velotric hittad",
+        "description": "Hittade {name} ({mac}). Lägga till denna enhet?"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Velotric inställningar",
+        "description": "Välj vilka inställningar som ska konfigureras.",
+        "menu_options": {
+          "general": "Allmänna inställningar",
+          "bike": "Cykelinställningar (ridinställningar)"
+        }
+      },
+      "general": {
+        "title": "Allmänna inställningar",
+        "description": "Konfigurera pollingsintervall, batteridatakälla, spänningskurvor och offline-timeout.",
+        "data": {
+          "poll_interval": "Pollingsintervall (sekunder)",
+          "battery_data_source": "Källa för batteridata",
+          "curve_preset": "Förinställning för spänningskurva",
+          "charging_curve": "Anpassad laddkurva (JSON)",
+          "idle_curve": "Anpassad tomgångskurva (JSON)",
+          "offline_timeout": "Offline timeout (sekunder)",
+          "charge_current_a": "Laddström (ampere)",
+          "set_time": "Ange cykelklockan till Home Assistant-tid",
+          "calibrate": "Kalibrera vid nuvarande SOC"
+        }
+      },
+      "calibrate": {
+        "title": "Kalibrera spänningskurva",
+        "description": "Ange den SOC som visas på cykelns display/app. Kurvorna justeras automatiskt så att de matchar den aktuella cellspänningen.",
+        "data": {
+          "observed_soc": "Observerad SOC från cykelns display (%)",
+          "avg_cell_voltage": "Aktuell medelcellspänning (V)",
+          "is_charging": "Laddar för närvarande"
+        }
+      },
+      "bike": {
+        "title": "Cykelns ridinställningar",
+        "description": "Ridinställningsvärden läses från och skrivs till cykeln. Cykeln måste vara på och ansluten.",
+        "data": {
+          "eco_max_torque": "Max vridmoment Eco (%)",
+          "eco_assistance": "Assistans Eco (%)",
+          "eco_assisted_start": "Startassistans Eco",
+          "trail_max_torque": "Max vridmoment Trail (%)",
+          "trail_assistance": "Assistans Trail (%)",
+          "trail_assisted_start": "Startassistans Trail",
+          "sport_max_torque": "Max vridmoment Sport (%)",
+          "sport_assistance": "Assistans Sport (%)",
+          "sport_assisted_start": "Startassistans Sport",
+          "boost_max_torque": "Max vridmoment Boost (%)",
+          "boost_assistance": "Assistans Boost (%)",
+          "boost_assisted_start": "Startassistans Boost",
+          "heading_ride_tuning": "Ridinställningar",
+          "heading_experience": "Upplevelse",
+          "heading_throttle_sync": "Gassynkronisering",
+          "heading_speed_limits": "Hastighetsgränser",
+          "experience_riding": "Upplevelse vid cykling",
+          "experience_throttle": "Upplevelse vid gas",
+          "throttle_sync_torque": "Vridmoment för gassynkronisering",
+          "throttle_sync_cadence": "Kadens för gassynkronisering",
+          "speed_class1_pedal": "Klass 1 pedaleringshastighetsgräns (mph)",
+          "speed_class2_pedal": "Klass 2 pedaleringshastighetsgräns (mph)",
+          "speed_class2_throttle": "Klass 2 gasgivarens hastighetsgräns (mph)",
+          "speed_class3_pedal": "Klass 3 pedaleringshastighetsgräns (mph)"
+        },
+        "menu_title": "Cykelns ridinställningar"
+      }
+    },
+    "error": {
+      "invalid_json": "Ange giltig JSON.",
+      "calibration_failed": "Kalibrering misslyckades. Se loggarna för detaljer.",
+      "bike_offline": "Cykeln är offline. Slå på cykeln, vänta på anslutning och försök igen."
+    }
+  },
+  "selector": {
+    "battery_data_source": {
+      "options": {
+        "curve": "Tempo-spänningskurva",
+        "reported": "Rapporterad batterinivå"
+      }
+    },
+    "curve_preset": {
+      "options": {
+        "velotric_default": "Tempo-spänningskurva"
+      }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Batteri",
+        "riding": "Ridning",
+        "battery_detail": "Batteridetaljer",
+        "charge": "Laddning",
+        "firmware": "Fastvara",
+        "status": "Status",
+        "ride_tuning": "Ridinställningar"
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "auto_light": {
+        "name": "Auto-ljus"
+      }
+    },
+    "sensor": {
+      "charge_time_complete": {
+        "name": "Laddning klar kl."
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Tvinga uppdatering",
+      "description": "Tvinga en omedelbar datauppdatering från alla konfigurerade Velotric-cyklar"
+    },
+    "send_query": {
+      "name": "Skicka fråga",
+      "description": "Skicka ett specifikt frågekommando till alla konfigurerade Velotric-cyklar",
+      "fields": {
+        "query_type": {
+          "name": "Frågetyp",
+          "description": "Den typ av fråga som ska skickas"
+        }
+      }
+    }
+  }
+}
