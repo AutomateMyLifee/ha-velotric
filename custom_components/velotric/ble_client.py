@@ -453,7 +453,7 @@ def parse_firmware_response(frame: VelotricFrame) -> Dict[str, Any]:
         parts = re.split(r'[\x01-\x08]', text)
         versions = [p for p in parts if p and any(c.isdigit() for c in p)]
         return {'firmware_strings': versions, 'raw': frame.payload.hex()}
-    except:
+    except Exception:  # pylint: disable=broad-except
         return {'raw': frame.payload.hex()}
 
 def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:

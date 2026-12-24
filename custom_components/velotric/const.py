@@ -90,10 +90,6 @@ QUERY_RIDING = 0x01
 QUERY_BATTERY_DETAIL = 0x03
 QUERY_CHARGE = 0x04
 
-# Offline detection
-CONF_OFFLINE_TIMEOUT = "offline_timeout"
-DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
-
 # Auth frames
 # Frame 2 (0x14) contains bike time setting at bytes 4-5 (hour, minute).
 # Built dynamically in coordinator with current HA time to avoid resetting bike clock.
@@ -357,30 +353,3 @@ SENSOR_TYPES = {
         "icon": "mdi:cog",
     },
 }
-
-# Configuration keys for options flow
-CONF_MAC = "mac"
-CONF_QR_CODE = "qr_code"
-CONF_POLL_INTERVAL = "poll_interval"
-CONF_VOLTAGE_SCALING = "voltage_scaling"
-CONF_CHARGING_CURVE = "charging_curve"
-CONF_IDLE_CURVE = "idle_curve"
-CONF_CURVE_PRESET = "curve_preset"
-CONF_OFFLINE_TIMEOUT = "offline_timeout"
-CONF_BATTERY_DATA_SOURCE = "battery_data_source"
-
-# Defaults
-DEFAULT_POLL_INTERVAL = 60  # 1 minute
-DEFAULT_VOLTAGE_SCALING = 1.0
-DEFAULT_CURVE_PRESET = "velotric_default"
-DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
-DEFAULT_BATTERY_DATA_SOURCE = "reported"
-
-# Configuration keys for options flow
-CONFIG_KEYS = [
-    CONF_POLL_INTERVAL,
-    CONF_VOLTAGE_SCALING,
-    CONF_CURVE_PRESET,
-    CONF_CHARGING_CURVE,
-    CONF_IDLE_CURVE,
-]

@@ -300,8 +300,9 @@ class VelotricOptionsFlow(OptionsFlow):
             if not coordinator.is_online:
                 _LOGGER.debug("Bike offline, attempting to connect for ride tuning...")
                 try:
-                    # The coordinator's _async_setup handles connection with retries
-                    await asyncio.wait_for(coordinator._async_setup(), timeout=90.0)
+                    # Public coordinator entry point; serialized against the
+                    # poll cycle so two setups cannot race
+                    await coordinator.async_connect(timeout=90.0)
                 except asyncio.TimeoutError:
                     _LOGGER.warning("Connection attempt timed out after 90 seconds")
                 except Exception:  # pylint: disable=broad-except

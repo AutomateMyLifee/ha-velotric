@@ -38,7 +38,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     
     coordinator = VelotricCoordinator(hass, entry, mac=mac)
     
-    if not await coordinator._async_setup():
+    if not await coordinator.async_connect():
         raise ConfigEntryNotReady("Failed to connect to Velotric bike")
     
     hass.data.setdefault(DOMAIN, {})
@@ -63,6 +63,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             query_type = call.data.get("query_type")
             if query_type:
                 for coord in list(hass.data.get(DOMAIN, {}).values()):
+                    if coord.ble_client is None:
+                        _LOGGER.debug(
+                            "Skipping %s query for %s: bike not connected",
+                            query_type, coord.mac,
+                        )
+                        continue
                     await coord.ble_client.query(query_type)
 
         hass.services.async_register(DOMAIN, "force_update", handle_force_update)

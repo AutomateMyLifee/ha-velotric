@@ -98,6 +98,17 @@
       "options": {
         "velotric_default": "Tempo Voltage Curve"
       }
+    },
+    "query_type": {
+      "options": {
+        "battery": "Battery",
+        "riding": "Riding",
+        "battery_detail": "Battery Detail",
+        "charge": "Charge",
+        "firmware": "Firmware",
+        "status": "Status",
+        "ride_tuning": "Ride Tuning"
+      }
     }
   },
   "entity": {
@@ -109,6 +120,22 @@
     "sensor": {
       "charge_time_complete": {
         "name": "Charge Complete At"
+      }
+    }
+  },
+  "services": {
+    "force_update": {
+      "name": "Force Update",
+      "description": "Force an immediate data update from all configured Velotric bikes"
+    },
+    "send_query": {
+      "name": "Send Query",
+      "description": "Send a specific query command to all configured Velotric bikes",
+      "fields": {
+        "query_type": {
+          "name": "Query Type",
+          "description": "The type of query to send"
+        }
       }
     }
   }

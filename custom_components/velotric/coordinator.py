@@ -90,6 +90,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._charge_current_persisted: bool = False
         # Bluetooth detection callback
         self._ble_callback_unsub = None
+        # Serializes connection setup so concurrent callers (poll cycle vs
+        # config flow) cannot create orphaned BLE clients
+        self._setup_lock = asyncio.Lock()
 
     async def async_register_ble_callback(self):
         """Register Bluetooth callback to detect bike advertisements."""
@@ -346,7 +349,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if not self._connected:
             # Try connection with timeout
             try:
-                connected = await asyncio.wait_for(self._async_setup(), timeout=15.0)
+                connected = await self.async_connect(timeout=15.0)
                 if not connected:
                     _LOGGER.debug("Connection setup failed")
                     # Return stale data if we have any
@@ -829,12 +832,26 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 _LOGGER.info("Ride tuning fetch failed; using cache")
         return self._ride_tuning_data
 
+    async def async_connect(self, timeout: float = 15.0) -> bool:
+        """Connect and authenticate to the bike.
+
+        Public entry point for config flow and services. Serialized via
+        ``_setup_lock`` so concurrent callers cannot create orphaned BLE
+        clients; the timeout covers lock wait plus setup.
+        """
+
+        async def _do_connect() -> bool:
+            async with self._setup_lock:
+                return await self._async_setup()
+
+        return await asyncio.wait_for(_do_connect(), timeout=timeout)
+
     async def _async_ensure_connected(self) -> bool:
         """Ensure a live BLE connection, reconnecting once if needed."""
         if self._connected and self.ble_client:
             return True
         try:
-            return await asyncio.wait_for(self._async_setup(), timeout=15.0)
+            return await self.async_connect(timeout=15.0)
         except Exception:  # pylint: disable=broad-except
             return False
 
