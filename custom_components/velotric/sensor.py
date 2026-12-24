@@ -239,18 +239,18 @@ def _charge_time_minutes(
 ) -> int:
     """Estimate minutes to 100% SOC with the calibrated charge-rate model.
 
-    Data-driven model fitted 2026-12-19 to real charging data
-    (captures/charge_curve_1.csv, 23%->94% HA history export) plus the
-    calibration points in captures/charge_time_calibration.md:
+    Rate-based model recalibrated 2026-12-23 to the top-end capture
+    (captures/charge_curve_2.csv, 87%->100%, 63.2 min):
 
     * Below ``CHARGE_MODEL_TAPER_START_SOC``: constant charge rate
       (measured 20.36 %/h at 2.17 A).
     * Above it: exponential CV taper ``rate(s) = rate_cc *
       exp(-K * (s - S0))``, integrated in closed form.
 
-    Reproduces all measured calibration points within ~6 min (48%: -4 min,
-    23%: +6 min, 55%: -2 min); the previous analytic 85%/20% linear-taper
-    model was ~30 min off on cold-pack points. Time scales with
+    Matches curve_2 within ~2 min (87%: 64 vs 63 observed, 94%: 42 vs 42).
+    The cold 2026-12-19 session (charge_curve_1.csv) tapered earlier (~80%
+    vs ~91%); one parameter set cannot fit both, so a cold pack charges a
+    little faster than predicted here. Time scales with
     ``CHARGE_MODEL_CALIBRATION_CURRENT_A / current_a``.
     """
     if current_a <= 0:

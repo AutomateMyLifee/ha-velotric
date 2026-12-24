@@ -28,17 +28,18 @@ DEFAULT_BATTERY_DATA_SOURCE = "reported"
 DEFAULT_CHARGE_CURRENT_A = 2.17  # bike-reported max (2170 mA); overwritten from frame on setup/first poll
 DEFAULT_SET_TIME = True  # Set bike time from HA on connection (verified)
 
-# Charge-time model — calibrated 2026-12-19 from real charging data
-# (captures/charge_curve_1.csv, 23%->94% HA history export) plus the
-# calibration points in captures/charge_time_calibration.md. Rate-based
-# model: constant rate below taper start, exponential CV taper above it:
+# Charge-time model — recalibrated 2026-12-23 to the top-end capture
+# (captures/charge_curve_2.csv, 87%->100%, 63.2 min); R_cc from the cold
+# 2026-12-19 session (charge_curve_1.csv). Rate-based model: constant rate
+# below taper start, exponential CV taper above it:
 #   rate(s) = rate_cc * exp(-K * (s - S0))   for s > S0
-# Reproduces all measured calibration points within ~6 min. Refit after a
-# full 5%->100% capture (top-end 94->100% remains an open question — see
-# the calibration md).
+# curve_2 (warm pack) holds ~CC rate to ~91% then tapers sharply; the cold
+# session tapered from ~80%. One (S0, K) cannot fit both — this favours
+# curve_2, so a cold pack charges a little faster than predicted.
+# See captures/charge_time_calibration.md.
 CHARGE_MODEL_CC_RATE_PER_H = 20.36  # measured CC rate at calibration current (% SOC/h)
-CHARGE_MODEL_TAPER_START_SOC = 77.5  # fitted taper onset (% SOC)
-CHARGE_MODEL_TAPER_K = 0.0565  # exponential taper decay constant (1/% SOC)
+CHARGE_MODEL_TAPER_START_SOC = 91.5  # fitted taper onset (% SOC)
+CHARGE_MODEL_TAPER_K = 0.15  # exponential taper decay constant (1/% SOC)
 CHARGE_MODEL_CALIBRATION_CURRENT_A = 2.17  # charger current at calibration time
 SERVICE_UUID = "000018e6-0000-1000-8000-00805f9b34fb"
 WRITE_UUID = "000039f5-0000-1000-8000-00805f9b34fb"
