@@ -301,12 +301,14 @@ SENSOR_TYPES = {
         "unit": "km",
         "icon": "mdi:road",
         "device_class": "distance",
+        "state_class": "total_increasing",
     },
     "odometer": {
         "name": "Odometer",
         "unit": "km",
         "icon": "mdi:counter",
         "device_class": "distance",
+        "state_class": "total_increasing",
     },
     "controller_temp": {
         "name": "Controller Temperature",
@@ -316,7 +318,7 @@ SENSOR_TYPES = {
     },
     "speed_limit": {
         "name": "Speed Limit",
-        "unit": "kmh",
+        "unit": "km/h",
         "icon": "mdi:speedometer",
         "device_class": "speed",
     },
@@ -413,24 +415,14 @@ SENSOR_TYPES = {
     "battery_charge_cycles": {
         "name": "Battery Charge Cycles",
         "icon": "mdi:counter",
-        "entity_category": "diagnostic",
-    },
-    "max_discharge_current": {
-        "name": "Max Discharge Current",
-        "unit": "A",
-        "icon": "mdi:flash-outline",
+        "state_class": "total_increasing",
         "entity_category": "diagnostic",
     },
     "charge_time_remaining": {
         "name": "Charge Time Remaining (Bike)",
         "unit": "min",
         "icon": "mdi:timer-sand",
-        "entity_category": "diagnostic",
-    },
-    "battery_current": {
-        "name": "Battery Current",
-        "unit": "A",
-        "icon": "mdi:current-dc",
+        "device_class": "duration",
         "entity_category": "diagnostic",
     },
     "battery_power": {
@@ -448,7 +440,7 @@ SENSOR_TYPES = {
     },
     "speed": {
         "name": "Speed",
-        "unit": "kmh",
+        "unit": "km/h",
         "icon": "mdi:speedometer",
         "device_class": "speed",
         "entity_category": "diagnostic",
@@ -463,12 +455,6 @@ SENSOR_TYPES = {
         "name": "Brake",
         "unit": "raw",
         "icon": "mdi:pause-circle",
-        "entity_category": "diagnostic",
-    },
-    "lights_on": {
-        "name": "Lights On",
-        "unit": "raw",
-        "icon": "mdi:lightbulb",
         "entity_category": "diagnostic",
     },
     "pedal_power": {

@@ -255,11 +255,17 @@ class VelotricCoordinator(DataUpdateCoordinator):
             
         self.voltage_scaling = self.entry.options.get(CONF_VOLTAGE_SCALING, DEFAULT_VOLTAGE_SCALING)
         self._update_curves()
+        old_log_raw = self.log_raw_frames
         self.log_raw_frames = self.entry.options.get(
             CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
         )
         if self.ble_client:
             self.ble_client.log_raw_frames = self.log_raw_frames
+        if old_log_raw != self.log_raw_frames:
+            _LOGGER.info(
+                "Raw BLE frame logging %s",
+                "enabled" if self.log_raw_frames else "disabled",
+            )
         _LOGGER.debug("Updated curves: charging=%d points, idle=%d points", 
                      len(self._charging_curve), len(self._idle_curve))
     
@@ -322,6 +328,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
             )
             self.ble_client.log_raw_frames = self.log_raw_frames
+            _LOGGER.info(
+                "Raw BLE frame logging %s",
+                "enabled" if self.log_raw_frames else "disabled",
+            )
 
             if not await self.ble_client.connect():
                 return False

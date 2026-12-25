@@ -11,7 +11,7 @@ from .coordinator import VelotricCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor", "select", "switch"]
+PLATFORMS = ["sensor", "select", "switch", "binary_sensor"]
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

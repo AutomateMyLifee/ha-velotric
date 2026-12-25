@@ -6,10 +6,6 @@ import logging
 import math
 from typing import Any, Dict, List, Optional
 
-from homeassistant.components.binary_sensor import (
-    BinarySensorDeviceClass,
-    BinarySensorEntity,
-)
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -119,16 +115,13 @@ async def async_setup_entry(
         "remaining_capacity",
         "battery_health",
         "battery_charge_cycles",
-        "max_discharge_current",
         "charge_time_remaining",
-        "battery_current",
         "battery_power",
         "pedal_power",
         "cadence",
         "speed",
         "throttle",
         "brake",
-        "lights_on",
         "fault_code",
         "warning_code",
     ]:
@@ -138,10 +131,6 @@ async def async_setup_entry(
     # Firmware version sensors (diagnostics)
     for fw_key in ["display", "motor", "bms", "bluetooth", "ui", "manager"]:
         entities.append(VelotricFirmwareSensor(coordinator, fw_key))
-
-    # Binary sensors
-    entities.append(VelotricChargingBinarySensor(coordinator))
-    entities.append(VelotricOnlineBinarySensor(coordinator))
 
     async_add_entities(entities)
 
@@ -310,9 +299,13 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         self._attr_icon = SENSOR_TYPES[sensor_key].get("icon")
         self._attr_device_class = SENSOR_TYPES[sensor_key].get("device_class")
         # state_class MEASUREMENT is incompatible with timestamp device_class;
-        # only set it for sensors without a timestamp device_class
+        # only set it for sensors without a timestamp device_class. Counters
+        # (odometer, trip distance, charge cycles) use TOTAL_INCREASING.
         if self._attr_device_class != SensorDeviceClass.TIMESTAMP:
-            self._attr_state_class = SensorStateClass.MEASUREMENT
+            if SENSOR_TYPES.get(sensor_key, {}).get("state_class") == "total_increasing":
+                self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+            else:
+                self._attr_state_class = SensorStateClass.MEASUREMENT
 
         # Diagnostic sensors - set entity_category from SENSOR_TYPES if defined
         sensor_type = SENSOR_TYPES.get(sensor_key, {})
@@ -341,7 +334,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
             elif unit == "°C":
                 self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-            elif unit == "kmh":
+            elif unit in ("kmh", "km/h"):
                 self._attr_native_unit_of_measurement = UnitOfSpeed.KILOMETERS_PER_HOUR
             elif unit == "raw":
                 self._attr_native_unit_of_measurement = None
@@ -441,14 +434,9 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "remaining_capacity_mah", None)
         elif key == "battery_health":
             return _safe_get(data, "battery_health_percent", None)
-        elif key == "max_discharge_current":
-            return _safe_get(data, "max_discharge_current_a", None)
         elif key == "charge_time_remaining":
             secs = _safe_get(data, "charge_time_remaining_s", None)
             return round(secs / 60.0, 1) if secs is not None else None
-        elif key == "battery_current":
-            ma = _safe_get(data, "battery_current_ma", None)
-            return round(ma / 1000.0, 2) if ma is not None else None
         elif key == "battery_power":
             # v0.4.2: pack voltage × battery current (user request).
             pack_v = _safe_get(data, "pack_voltage_scaled", 0)
@@ -468,8 +456,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "throttle_raw", None)
         elif key == "brake":
             return _safe_get(data, "brake", None)
-        elif key == "lights_on":
-            return _safe_get(data, "lights_on", None)
         elif key == "fault_code":
             return _safe_get(data, "system_fault_code", None)
         elif key == "warning_code":
@@ -561,82 +547,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return attrs
 
         return attrs
-
-
-class VelotricChargingBinarySensor(CoordinatorEntity, BinarySensorEntity):
-    """Binary sensor for charging state."""
-
-    def __init__(self, coordinator: "VelotricCoordinator"):
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{coordinator.mac}_charging"
-        self._attr_name = "Charging"
-        self._attr_device_class = BinarySensorDeviceClass.BATTERY_CHARGING
-        self._attr_icon = "mdi:battery-charging"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.coordinator.mac)},
-            sw_version="",
-            connections={("mac", self.coordinator.mac.upper())},
-            name=self.coordinator.entry.title,
-            manufacturer="Velotric",
-            model="Tempo",
-        )
-
-    @property
-    def available(self) -> bool:
-        return self.coordinator.last_update_success
-
-    @property
-    def is_on(self) -> bool:
-        data = self.coordinator.data
-        if data is None:
-            return False
-        # Only report charging when the bike is online (charge status only valid if online)
-        return _safe_get(data, "is_charging", False) and self.coordinator.is_online
-
-    @property
-    def extra_state_attributes(self) -> Dict[str, Any]:
-        """Return extra attributes for charging binary sensor."""
-        attrs = {}
-        data = self.coordinator.data
-        if data is None:
-            return attrs
-        return {
-            "cable_connected": _safe_get(data, "cable_connected", False),
-        }
-
-
-class VelotricOnlineBinarySensor(CoordinatorEntity, BinarySensorEntity):
-    """Binary sensor for online/offline status."""
-
-    def __init__(self, coordinator: "VelotricCoordinator"):
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{coordinator.mac}_online"
-        self._attr_name = "Online"
-        self._attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-        self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_icon = "mdi:wifi"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
-            identifiers={(DOMAIN, self.coordinator.mac)},
-            sw_version="",
-            connections={("mac", self.coordinator.mac.upper())},
-            name=self.coordinator.entry.title,
-            manufacturer="Velotric",
-            model="Tempo",
-        )
-
-    @property
-    def available(self) -> bool:
-        return self.coordinator.last_update_success
-
-    @property
-    def is_on(self) -> bool:
-        return self.coordinator.is_online
 
 
 class VelotricFirmwareSensor(CoordinatorEntity, SensorEntity):
