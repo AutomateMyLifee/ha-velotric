@@ -124,6 +124,8 @@ class VelotricBLEClient:
         self._io_lock = asyncio.Lock()
         self._seq = 1
         self._connected = False
+        # v0.4.0: raw BLE frame logging toggle (mirrors the config option)
+        self.log_raw_frames = False
         self._auth_frames = auth_frames if auth_frames is not None else AUTH_FRAMES
         self._query_frames = query_frames if query_frames is not None else QUERY_FRAMES
 
@@ -185,6 +187,8 @@ class VelotricBLEClient:
 
     def _handle_notification(self, sender: BleakGATTCharacteristic, data: bytearray):
         """Handle incoming notifications."""
+        if self.log_raw_frames:
+            _LOGGER.info("RX frame: %s", bytes(data).hex().upper())
         frames = VelotricFrame.parse(bytes(data))
         for frame in frames:
             if self._notification_callback:
@@ -229,7 +233,10 @@ class VelotricBLEClient:
             except asyncio.QueueEmpty:
                 break
 
-        _LOGGER.debug("WRITE: %s", frame_bytes.hex())
+        if self.log_raw_frames:
+            _LOGGER.info("TX frame: %s", frame_bytes.hex().upper())
+        else:
+            _LOGGER.debug("WRITE: %s", frame_bytes.hex())
         try:
             await self.client.write_gatt_char(self.write_char, frame_bytes, response=True)
         except Exception as e:
@@ -356,17 +363,49 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
 
     if sub_cmd == 0x01:  # Riding data
         result['type'] = 'riding_data'
-        if len(data) >= 8:
-            trip_m = (data[6] << 8) | data[7]
-            result['trip_distance_m'] = trip_m
-            result['trip_distance_km'] = trip_m / 1000.0
+        if len(data) >= 30:
+            # v0.4.0: fully decoded riding frame (ble_frames.md lines 198-228)
+            result['speed_kmh'] = data[0]
+            result['cadence_rpm'] = data[5]
+            result['controller_temp_f'] = data[6]
+            result['motor_temp_f'] = data[7]
+            result['speed_limit_kmh'] = data[8]
+            result['lights_on'] = data[9]
+            result['power_output_mode'] = data[10]
+            result['assist_level'] = data[11]
+            # Pedal power (W) at 12-13, power source at 14, throttle at 15-16, brake at 17
+            result['pedal_power_w'] = (data[12] << 8) | data[13]
+            result['power_source'] = data[14]
+            result['throttle_raw'] = (data[15] << 8) | data[16]
+            result['brake'] = data[17]
+            # Battery bus current (mA, signed) at 18-19, voltage (mV) at 20-21
+            batt_current_raw = (data[18] << 8) | data[19]
+            if batt_current_raw >= 0x8000:
+                batt_current_raw -= 0x10000  # convert to signed
+            result['battery_bus_current_ma'] = batt_current_raw
+            result['battery_bus_voltage_mv'] = (data[20] << 8) | data[21]
+            # Controller bus current (mA, signed) at 22-23, voltage (mV) at 24-25, power (W) at 26-27
+            ctrl_current_raw = (data[22] << 8) | data[23]
+            if ctrl_current_raw >= 0x8000:
+                ctrl_current_raw -= 0x10000
+            result['controller_bus_current_ma'] = ctrl_current_raw
+            result['controller_bus_voltage_mv'] = (data[24] << 8) | data[25]
+            result['controller_power_w'] = (data[26] << 8) | data[27]
+            result['display_bus_voltage_mv'] = (data[28] << 8) | data[29]
         result['raw'] = data.hex()
 
     elif sub_cmd == 0x02:  # Battery main info
         result['type'] = 'battery_main'
         if len(data) >= 14:
-            result['soc_percent_reported'] = data[9]
-            result['soc_percent_reported_alt'] = data[10]
+            # v0.4.0: d[9] is SOH (health %), not reported SOC (ble_frames.md line 145)
+            result['soh_percent'] = data[9]
+            # Battery temp: ASCII decimal ×0.1 °F at d[10-12] (e.g. "778" = 77.8 °F)
+            if len(data) >= 13:
+                try:
+                    temp_str = data[10:13].decode('ascii', errors='ignore')
+                    result['battery_temp_f'] = float(temp_str) / 10.0
+                except (ValueError, UnicodeDecodeError):
+                    pass
 
             if len(data) >= 33:
                 cell_mv = []
@@ -400,28 +439,57 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
                     result['soc_percent_estimated_resting'] = estimate_soc_from_voltage(avg_cell_v, False)
                     result['soc_percent_estimated_charging'] = estimate_soc_from_voltage(avg_cell_v, True)
 
-            if len(data) >= 14:
-                result['cell_voltages_str'] = data[11:14].decode('ascii', errors='ignore')
+        # v0.4.0: additional fields from ble_frames.md lines 134-143
+        if len(data) >= 10:
+            # Remaining capacity (mAh) at d[2-3], big-endian u16
+            result['remaining_capacity_mah'] = (data[2] << 8) | data[3]
+            # Max discharge current: d[4-5] BE u16, units unconfirmed (500 → 50.0 A or 500 W?)
+            max_discharge_raw = (data[4] << 8) | data[5]
+            # Assume 500 = 50.0 A (divide by 10)
+            result['max_discharge_current_a'] = max_discharge_raw / 10.0 if max_discharge_raw > 0 else None
+            # Charge time remaining (seconds) at d[6], 0 when not charging
+            result['charge_time_remaining_s'] = data[6] if data[6] > 0 else None
+            # Battery current (mA, signed) at d[0-1], big-endian i16
+            batt_current_raw = (data[0] << 8) | data[1]
+            if batt_current_raw >= 0x8000:
+                batt_current_raw -= 0x10000
+            result['battery_current_ma'] = batt_current_raw
         result['raw'] = data.hex()
 
     elif sub_cmd == 0x03:  # Battery detail
         result['type'] = 'battery_detail'
-        if len(data) >= 6:
-            result['pack_voltage_str'] = data[2:6].decode('ascii', errors='ignore')
+        # v0.4.0: fully decoded from ble_frames.md lines 149-162 (all u8 fields, P1 matches app model exactly)
+        if len(data) >= 16:
+            result['system_fault_code'] = data[0]
+            result['system_warning_code'] = data[1]
+            result['motor_temp_f'] = data[2]
+            result['controller_temp_f'] = data[3]
+            result['cell_temp_1_f'] = data[4]
+            result['cell_temp_2_f'] = data[5]
+            result['cell_temp_3_f'] = data[6] if data[6] != 255 else None  # 255 = N/A
+            result['mos_temp_f'] = data[7]
+            # Flags at d[8-14]: overvolt, undervolt, main-capacity-low, backup-battery-low, water-ingress, illegal-movement, controller-low-volt-protection
+            # All observed as 0 in captures; parse but don't expose as sensors yet
+            # d[15] is constant 1, unlabeled
         result['raw'] = data.hex()
 
     elif sub_cmd == 0x04:  # Charge status
-        # Charger max current: every capture (0x73 sub 04) reports the stock
-        # charger's 2170 mA and no other charger has been observed; until a
-        # capture shows the real field offset, report the stock value rather
-        # than run a scan that can only ever find 2170.
-        max_current_ma = 2170
+        # v0.4.0: reinterpretation from ble_frames.md line 164-166:
+        # - data[2..3] = fault/warning codes (not charge state)
+        # - data[14] = actual charge current (raw, not confirmed units)
+        # - data[15] = controller temp °F
+        # - "2170" constant was wheel circumference (mm), not max charge current
+        # - Actual taper charge current remains not exposed in any frame
 
         cable_connected = False
         charge_active = False
         if len(data) >= 3:
+            # Keep existing logic for regression safety (data[1]=0x01, data[2]=0x04)
             cable_connected = data[1] == 0x01
             charge_active = data[2] == 0x04
+            # New: parse fault/warning codes (supersedes charge_state_raw interpretation)
+            result['fault_code'] = data[2]
+            result['warning_code'] = data[3] if len(data) > 3 else 0
 
         actual_current_raw = None
         if len(data) >= 15:
@@ -435,7 +503,9 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
         result['type'] = 'charge_status'
         result['cable_connected'] = cable_connected
         result['is_charging'] = charge_active
-        result['charge_current_max_ma'] = max_current_ma
+        # Keep existing max_current_ma for backward compat (charge time model uses it)
+        # but note: this was wheel circumference, not actual charge current
+        result['charge_current_max_ma'] = 2170
         result['charge_current_actual_raw'] = actual_current_raw
         result['charge_state_raw'] = data[2] if len(data) > 2 else 0
         result['raw'] = data.hex()

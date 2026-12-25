@@ -18,6 +18,7 @@ CONF_OFFLINE_TIMEOUT = "offline_timeout"
 CONF_BATTERY_DATA_SOURCE = "battery_data_source"
 CONF_CHARGE_CURRENT_A = "charge_current_a"
 CONF_SET_TIME = "set_time"
+CONF_LOG_RAW_FRAMES = "log_raw_frames"
 
 # Defaults
 DEFAULT_POLL_INTERVAL = 60  # 1 minute
@@ -27,6 +28,7 @@ DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
 DEFAULT_BATTERY_DATA_SOURCE = "reported"
 DEFAULT_CHARGE_CURRENT_A = 2.17  # bike-reported max (2170 mA); overwritten from frame on setup/first poll
 DEFAULT_SET_TIME = True  # Set bike time from HA on connection (verified)
+DEFAULT_LOG_RAW_FRAMES = False  # Log raw BLE frames (TX/RX) at INFO level
 
 # Charge-time model — recalibrated 2026-12-23 to the top-end capture
 # (captures/charge_curve_2.csv, 87%->100%, 63.2 min); R_cc from the cold
@@ -352,5 +354,161 @@ SENSOR_TYPES = {
     "firmware_manager": {
         "name": "Firmware Version Other",
         "icon": "mdi:cog",
+    },
+    # v0.4.0 diagnostic sensors from newly discovered telemetry
+    "motor_temp": {
+        "name": "Motor Temperature",
+        "unit": "°F",
+        "icon": "mdi:thermometer",
+        "device_class": "temperature",
+        "entity_category": "diagnostic",
+    },
+    "battery_temp": {
+        "name": "Battery Temperature",
+        "unit": "°F",
+        "icon": "mdi:battery-thermometer",
+        "device_class": "temperature",
+        "entity_category": "diagnostic",
+    },
+    "cell_temp_1": {
+        "name": "Cell Temperature 1",
+        "unit": "°F",
+        "icon": "mdi:thermometer",
+        "device_class": "temperature",
+        "entity_category": "diagnostic",
+    },
+    "cell_temp_2": {
+        "name": "Cell Temperature 2",
+        "unit": "°F",
+        "icon": "mdi:thermometer",
+        "device_class": "temperature",
+        "entity_category": "diagnostic",
+    },
+    "cell_temp_3": {
+        "name": "Cell Temperature 3",
+        "unit": "°F",
+        "icon": "mdi:thermometer",
+        "device_class": "temperature",
+        "entity_category": "diagnostic",
+    },
+    "mos_temp": {
+        "name": "MOS Temperature",
+        "unit": "°F",
+        "icon": "mdi:thermometer",
+        "device_class": "temperature",
+        "entity_category": "diagnostic",
+    },
+    "remaining_capacity": {
+        "name": "Remaining Capacity",
+        "unit": "mAh",
+        "icon": "mdi:battery-medium",
+        "entity_category": "diagnostic",
+    },
+    "battery_health": {
+        "name": "Battery Health",
+        "unit": "%",
+        "icon": "mdi:battery-heart",
+        "entity_category": "diagnostic",
+    },
+    "max_discharge_current": {
+        "name": "Max Discharge Current",
+        "unit": "A",
+        "icon": "mdi:flash-outline",
+        "entity_category": "diagnostic",
+    },
+    "charge_time_remaining": {
+        "name": "Charge Time Remaining (Bike)",
+        "unit": "min",
+        "icon": "mdi:timer-sand",
+        "entity_category": "diagnostic",
+    },
+    "battery_current": {
+        "name": "Battery Current",
+        "unit": "A",
+        "icon": "mdi:current-dc",
+        "entity_category": "diagnostic",
+    },
+    "battery_bus_voltage": {
+        "name": "Battery Bus Voltage",
+        "unit": "V",
+        "icon": "mdi:flash",
+        "device_class": "voltage",
+        "entity_category": "diagnostic",
+    },
+    "controller_bus_current": {
+        "name": "Controller Bus Current",
+        "unit": "A",
+        "icon": "mdi:current-dc",
+        "entity_category": "diagnostic",
+    },
+    "controller_bus_voltage": {
+        "name": "Controller Bus Voltage",
+        "unit": "V",
+        "icon": "mdi:flash",
+        "device_class": "voltage",
+        "entity_category": "diagnostic",
+    },
+    "controller_power": {
+        "name": "Controller Power",
+        "unit": "W",
+        "icon": "mdi:flash-outline",
+        "entity_category": "diagnostic",
+    },
+    "cadence": {
+        "name": "Cadence",
+        "unit": "RPM",
+        "icon": "mdi:bike",
+        "entity_category": "diagnostic",
+    },
+    "speed": {
+        "name": "Speed",
+        "unit": "kmh",
+        "icon": "mdi:speedometer",
+        "device_class": "speed",
+        "entity_category": "diagnostic",
+    },
+    "throttle": {
+        "name": "Throttle",
+        "unit": "raw",
+        "icon": "mdi:knob",
+        "entity_category": "diagnostic",
+    },
+    "brake": {
+        "name": "Brake",
+        "unit": "raw",
+        "icon": "mdi:pause-circle",
+        "entity_category": "diagnostic",
+    },
+    "lights_on": {
+        "name": "Lights On",
+        "unit": "raw",
+        "icon": "mdi:lightbulb",
+        "entity_category": "diagnostic",
+    },
+    "pedal_power": {
+        "name": "Pedal Power",
+        "unit": "W",
+        "icon": "mdi:foot-print",
+        "device_class": "power",
+        "entity_category": "diagnostic",
+    },
+    "display_bus_voltage": {
+        "name": "Display Bus Voltage",
+        "unit": "V",
+        "icon": "mdi:monitor-dashboard",
+        "device_class": "voltage",
+        "entity_category": "diagnostic",
+    },
+    "fault_code": {
+        "name": "System Fault Code",
+        "unit": "raw",
+        "icon": "mdi:alert-octagram",
+        "entity_category": "diagnostic",
+    },
+    "warning_code": {
+        "name": "System Warning Code",
+        "unit": "raw",
+        "icon": "mdi:alert-outline",
+        "entity_category": "diagnostic",
     },
 }

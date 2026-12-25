@@ -18,6 +18,7 @@ from .const import (
     CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT, CONF_CHARGE_CURRENT_A,
     CONF_SET_TIME, DEFAULT_SET_TIME,
+    CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES,
     AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set, build_frame,
     build_auth_challenge_frame,
 )
@@ -71,6 +72,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._last_riding_data: Dict[str, Any] = {}
         self._last_charge_data: Dict[str, Any] = {}
         self._last_battery_detail_data: Dict[str, Any] = {}
+        # v0.4.0: trip-meter baseline (odometer at first status fix of a
+        # session) and raw-frame logging toggle mirror
+        self._trip_base_odometer = None
+        self.log_raw_frames = False
         self._firmware_data: Dict[str, Any] = {}
         self._last_status_data: Dict[str, Any] = {}
         self._ride_tuning_data: List[Dict[str, Any]] = []
@@ -250,6 +255,11 @@ class VelotricCoordinator(DataUpdateCoordinator):
             
         self.voltage_scaling = self.entry.options.get(CONF_VOLTAGE_SCALING, DEFAULT_VOLTAGE_SCALING)
         self._update_curves()
+        self.log_raw_frames = self.entry.options.get(
+            CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
+        )
+        if self.ble_client:
+            self.ble_client.log_raw_frames = self.log_raw_frames
         _LOGGER.debug("Updated curves: charging=%d points, idle=%d points", 
                      len(self._charging_curve), len(self._idle_curve))
     
@@ -308,11 +318,18 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 auth_frames=auth_frames,
                 query_frames=query_frames,
             )
+            self.log_raw_frames = self.entry.options.get(
+                CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
+            )
+            self.ble_client.log_raw_frames = self.log_raw_frames
 
             if not await self.ble_client.connect():
                 return False
 
             self._connected = True
+            # v0.4.0: reset trip-meter baseline (trip = odometer delta since
+            # this connection session started)
+            self._trip_base_odometer = None
 
             # Run auth sequence (base frames: challenge, time, config2, configC, config3)
             if not await self.ble_client.run_auth_sequence():
@@ -725,7 +742,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
 
         # Build state from available data (progressive updates as data arrives)
         state = {
-            "battery_reported": (status.get('soc_actual') if status and status.get('soc_actual') is not None else (battery.get('soc_percent_reported', 0) if battery else 0)),
+            "battery_reported": status.get('soc_actual') if status and status.get('soc_actual') is not None else None,
             "battery_soc_actual": status.get('soc_actual') if status else None,
             "odometer_km": status.get('odometer_km') if status else None,
             "assist_mode": status.get('assist_mode') if status else None,
@@ -755,7 +772,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "controller_temp_f": charge.get('controller_temp_f') if charge else None,
             "cable_connected": charge.get('cable_connected', False) if charge else False,
             "is_charging": charge.get('is_charging', False) if charge else False,
-            "trip_distance_km": riding.get('trip_distance_km', 0) if riding else 0,
+            "trip_distance_km": 0,  # v0.4.0: derived below from odometer delta
             "firmware": firmware_versions,
             "cell_voltages_scaled": [],
             "pack_voltage_scaled": 0,
@@ -769,6 +786,52 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "raw_firmware_frame": self._raw_firmware_frame,
             "raw_status_frame": self._raw_status_frame,
         }
+
+        # v0.4.0: newly decoded telemetry for the diagnostic sensors
+        # (73/02 battery main, 73/03 battery detail, 73/01 riding bus).
+        battery_detail = self._last_battery_detail_data
+        if battery:
+            state["battery_temp_f"] = battery.get("battery_temp_f")
+            state["battery_health_percent"] = battery.get("soh_percent")
+            state["battery_current_ma"] = battery.get("battery_current_ma")
+            state["remaining_capacity_mah"] = battery.get("remaining_capacity_mah")
+            state["max_discharge_current_a"] = battery.get("max_discharge_current_a")
+            state["charge_time_remaining_s"] = battery.get("charge_time_remaining_s")
+        if battery_detail:
+            state["motor_temp_f"] = battery_detail.get("motor_temp_f")
+            state["cell_temp_1_f"] = battery_detail.get("cell_temp_1_f")
+            state["cell_temp_2_f"] = battery_detail.get("cell_temp_2_f")
+            state["cell_temp_3_f"] = battery_detail.get("cell_temp_3_f")
+            state["mos_temp_f"] = battery_detail.get("mos_temp_f")
+            state["system_fault_code"] = battery_detail.get("system_fault_code")
+            state["system_warning_code"] = battery_detail.get("system_warning_code")
+        if riding:
+            state["speed_kmh"] = riding.get("speed_kmh")
+            state["cadence_rpm"] = riding.get("cadence_rpm")
+            state["pedal_power_w"] = riding.get("pedal_power_w")
+            state["throttle_raw"] = riding.get("throttle_raw")
+            state["brake"] = riding.get("brake")
+            state["lights_on"] = riding.get("lights_on")
+            state["battery_bus_voltage_mv"] = riding.get("battery_bus_voltage_mv")
+            state["controller_bus_current_ma"] = riding.get("controller_bus_current_ma")
+            state["controller_bus_voltage_mv"] = riding.get("controller_bus_voltage_mv")
+            state["controller_power_w"] = riding.get("controller_power_w")
+            state["display_bus_voltage_mv"] = riding.get("display_bus_voltage_mv")
+            # Fallbacks when the 73/03 detail frame has not arrived yet
+            if state.get("motor_temp_f") is None:
+                state["motor_temp_f"] = riding.get("motor_temp_f")
+            if state.get("battery_current_ma") is None:
+                state["battery_current_ma"] = riding.get("battery_bus_current_ma")
+
+        # Trip meter (v0.4.0): the bike never transmits trip distance
+        # (ble_frames.md: only the odometer, in 0x71/04). Derive it as the
+        # odometer delta since this connection session started so it resets
+        # per ride, like a trip meter.
+        odometer_now = state.get("odometer_km")
+        if odometer_now is not None:
+            if self._trip_base_odometer is None:
+                self._trip_base_odometer = odometer_now
+            state["trip_distance_km"] = max(0.0, round(odometer_now - self._trip_base_odometer, 2))
 
         # Process battery data if available
         if battery:
@@ -803,6 +866,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
     def _build_state_from_last(self) -> Dict[str, Any]:
         """Build state from last known good values when voltage is 0."""
         # Return empty dict to trigger re-fetch, or return minimal state
+        odometer = (self._last_status_data or {}).get("odometer_km")
+        trip_km = 0
+        if odometer is not None and self._trip_base_odometer is not None:
+            trip_km = max(0.0, round(odometer - self._trip_base_odometer, 2))
         return {
             "battery_reported": 0,
             "battery_soc_actual": None,
@@ -834,7 +901,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "controller_temp_f": None,
             "cable_connected": False,
             "is_charging": False,
-            "trip_distance_km": 0,
+            "trip_distance_km": trip_km,
             "firmware": {},
             "cell_voltages_scaled": [],
             "pack_voltage_scaled": 0,

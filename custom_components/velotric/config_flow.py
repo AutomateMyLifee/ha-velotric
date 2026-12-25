@@ -29,6 +29,7 @@ from .const import (
     CONF_BATTERY_DATA_SOURCE,
     CONF_CHARGE_CURRENT_A,
     CONF_SET_TIME,
+    CONF_LOG_RAW_FRAMES,
     DEFAULT_POLL_INTERVAL,
     DEFAULT_CURVE_PRESET,
     DEFAULT_OFFLINE_TIMEOUT,
@@ -36,6 +37,7 @@ from .const import (
     DEFAULT_IDLE_CURVE,
     DEFAULT_CHARGE_CURRENT_A,
     DEFAULT_SET_TIME,
+    DEFAULT_LOG_RAW_FRAMES,
     CURVE_PRESETS,
     BATTERY_DATA_SOURCES,
     DEFAULT_BATTERY_DATA_SOURCE,
@@ -617,6 +619,12 @@ class VelotricOptionsFlow(OptionsFlow):
                     CONF_SET_TIME,
                     default=self.config_entry.options.get(
                         CONF_SET_TIME, DEFAULT_SET_TIME
+                    ),
+                ): bool,
+                vol.Optional(
+                    CONF_LOG_RAW_FRAMES,
+                    default=self.config_entry.options.get(
+                        CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
                     ),
                 ): bool,
                 # Calibration button

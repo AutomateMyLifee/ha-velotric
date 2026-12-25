@@ -37,7 +37,8 @@
           "offline_timeout": "Offline Timeout (seconds)",
           "charge_current_a": "Charge Current (Amps)",
           "set_time": "Set bike clock to Home Assistant time",
-          "calibrate": "Calibrate at Current SOC"
+          "calibrate": "Calibrate at Current SOC",
+          "log_raw_frames": "Log raw BLE frames (TX/RX) at INFO level"
         }
       },
       "calibrate": {

@@ -26,6 +26,7 @@ from homeassistant.const import (
     PERCENTAGE,
     UnitOfElectricPotential,
     UnitOfElectricCurrent,
+    UnitOfPower,
     UnitOfLength,
     UnitOfTime,
     UnitOfSpeed,
@@ -107,6 +108,32 @@ async def async_setup_entry(
         "avg_cell_voltage",
         "speed_limit",
         "controller_temp",
+        # v0.4.0: newly decoded telemetry (73/01 riding bus, 73/02 battery
+        # main, 73/03 battery detail)
+        "battery_temp",
+        "motor_temp",
+        "cell_temp_1",
+        "cell_temp_2",
+        "cell_temp_3",
+        "mos_temp",
+        "remaining_capacity",
+        "battery_health",
+        "max_discharge_current",
+        "charge_time_remaining",
+        "battery_current",
+        "battery_bus_voltage",
+        "controller_bus_current",
+        "controller_bus_voltage",
+        "controller_power",
+        "pedal_power",
+        "display_bus_voltage",
+        "cadence",
+        "speed",
+        "throttle",
+        "brake",
+        "lights_on",
+        "fault_code",
+        "warning_code",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -319,6 +346,14 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = UnitOfSpeed.KILOMETERS_PER_HOUR
             elif unit == "raw":
                 self._attr_native_unit_of_measurement = None
+            elif unit == "mAh":
+                self._attr_native_unit_of_measurement = "mAh"
+            elif unit == "A":
+                self._attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+            elif unit == "W":
+                self._attr_native_unit_of_measurement = UnitOfPower.WATT
+            elif unit == "RPM":
+                self._attr_native_unit_of_measurement = "RPM"
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -390,6 +425,61 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             # 65->55, 67->57, 66->53); apply -11 compromise correction.
             temp = _safe_get(data, "controller_temp_f")
             return round(temp - 11) if isinstance(temp, (int, float)) and 0 <= temp <= 200 else None
+        # v0.4.0 diagnostic sensors (newly decoded 73/01-73/03 telemetry)
+        elif key == "motor_temp":
+            return _safe_get(data, "motor_temp_f", None)
+        elif key == "battery_temp":
+            return _safe_get(data, "battery_temp_f", None)
+        elif key == "cell_temp_1":
+            return _safe_get(data, "cell_temp_1_f", None)
+        elif key == "cell_temp_2":
+            return _safe_get(data, "cell_temp_2_f", None)
+        elif key == "cell_temp_3":
+            return _safe_get(data, "cell_temp_3_f", None)
+        elif key == "mos_temp":
+            return _safe_get(data, "mos_temp_f", None)
+        elif key == "remaining_capacity":
+            return _safe_get(data, "remaining_capacity_mah", None)
+        elif key == "battery_health":
+            return _safe_get(data, "battery_health_percent", None)
+        elif key == "max_discharge_current":
+            return _safe_get(data, "max_discharge_current_a", None)
+        elif key == "charge_time_remaining":
+            secs = _safe_get(data, "charge_time_remaining_s", None)
+            return round(secs / 60.0, 1) if secs is not None else None
+        elif key == "battery_current":
+            ma = _safe_get(data, "battery_current_ma", None)
+            return round(ma / 1000.0, 2) if ma is not None else None
+        elif key == "battery_bus_voltage":
+            mv = _safe_get(data, "battery_bus_voltage_mv", None)
+            return round(mv / 1000.0, 2) if mv is not None else None
+        elif key == "controller_bus_current":
+            ma = _safe_get(data, "controller_bus_current_ma", None)
+            return round(ma / 1000.0, 2) if ma is not None else None
+        elif key == "controller_bus_voltage":
+            mv = _safe_get(data, "controller_bus_voltage_mv", None)
+            return round(mv / 1000.0, 2) if mv is not None else None
+        elif key == "controller_power":
+            return _safe_get(data, "controller_power_w", None)
+        elif key == "pedal_power":
+            return _safe_get(data, "pedal_power_w", None)
+        elif key == "display_bus_voltage":
+            mv = _safe_get(data, "display_bus_voltage_mv", None)
+            return round(mv / 1000.0, 2) if mv is not None else None
+        elif key == "cadence":
+            return _safe_get(data, "cadence_rpm", None)
+        elif key == "speed":
+            return _safe_get(data, "speed_kmh", None)
+        elif key == "throttle":
+            return _safe_get(data, "throttle_raw", None)
+        elif key == "brake":
+            return _safe_get(data, "brake", None)
+        elif key == "lights_on":
+            return _safe_get(data, "lights_on", None)
+        elif key == "fault_code":
+            return _safe_get(data, "system_fault_code", None)
+        elif key == "warning_code":
+            return _safe_get(data, "system_warning_code", None)
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
         elif key == "charge_time_complete":
