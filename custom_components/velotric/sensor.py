@@ -118,15 +118,12 @@ async def async_setup_entry(
         "mos_temp",
         "remaining_capacity",
         "battery_health",
+        "battery_charge_cycles",
         "max_discharge_current",
         "charge_time_remaining",
         "battery_current",
-        "battery_bus_voltage",
-        "controller_bus_current",
-        "controller_bus_voltage",
-        "controller_power",
+        "battery_power",
         "pedal_power",
-        "display_bus_voltage",
         "cadence",
         "speed",
         "throttle",
@@ -342,6 +339,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
             elif unit == "°F":
                 self._attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
+            elif unit == "°C":
+                self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
             elif unit == "kmh":
                 self._attr_native_unit_of_measurement = UnitOfSpeed.KILOMETERS_PER_HOUR
             elif unit == "raw":
@@ -429,7 +428,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "motor_temp":
             return _safe_get(data, "motor_temp_f", None)
         elif key == "battery_temp":
-            return _safe_get(data, "battery_temp_f", None)
+            return _safe_get(data, "battery_temp_c", None)
         elif key == "cell_temp_1":
             return _safe_get(data, "cell_temp_1_f", None)
         elif key == "cell_temp_2":
@@ -450,22 +449,17 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "battery_current":
             ma = _safe_get(data, "battery_current_ma", None)
             return round(ma / 1000.0, 2) if ma is not None else None
-        elif key == "battery_bus_voltage":
-            mv = _safe_get(data, "battery_bus_voltage_mv", None)
-            return round(mv / 1000.0, 2) if mv is not None else None
-        elif key == "controller_bus_current":
-            ma = _safe_get(data, "controller_bus_current_ma", None)
-            return round(ma / 1000.0, 2) if ma is not None else None
-        elif key == "controller_bus_voltage":
-            mv = _safe_get(data, "controller_bus_voltage_mv", None)
-            return round(mv / 1000.0, 2) if mv is not None else None
-        elif key == "controller_power":
-            return _safe_get(data, "controller_power_w", None)
+        elif key == "battery_power":
+            # v0.4.2: pack voltage × battery current (user request).
+            pack_v = _safe_get(data, "pack_voltage_scaled", 0)
+            ma = _safe_get(data, "battery_current_ma", None)
+            if ma is None or not (20.0 <= pack_v <= 50.0):
+                return None
+            return round(pack_v * ma / 1000.0, 1)
+        elif key == "battery_charge_cycles":
+            return _safe_get(data, "battery_charge_cycles", None)
         elif key == "pedal_power":
             return _safe_get(data, "pedal_power_w", None)
-        elif key == "display_bus_voltage":
-            mv = _safe_get(data, "display_bus_voltage_mv", None)
-            return round(mv / 1000.0, 2) if mv is not None else None
         elif key == "cadence":
             return _safe_get(data, "cadence_rpm", None)
         elif key == "speed":

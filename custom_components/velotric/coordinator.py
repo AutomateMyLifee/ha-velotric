@@ -791,8 +791,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         # (73/02 battery main, 73/03 battery detail, 73/01 riding bus).
         battery_detail = self._last_battery_detail_data
         if battery:
-            state["battery_temp_f"] = battery.get("battery_temp_f")
+            state["battery_temp_c"] = battery.get("battery_temp_c")
             state["battery_health_percent"] = battery.get("soh_percent")
+            state["battery_charge_cycles"] = battery.get("battery_charge_cycles")
             state["battery_current_ma"] = battery.get("battery_current_ma")
             state["remaining_capacity_mah"] = battery.get("remaining_capacity_mah")
             state["max_discharge_current_a"] = battery.get("max_discharge_current_a")
@@ -1036,11 +1037,12 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self, class_no: int, pedal_kmh: int, throttle_kmh: int | None = None
     ) -> bool:
         """Set speed limits for a class via a4 [0x1A, class, X, Y]:
-        class 2 uses X=pedal, Y=throttle; classes 1/3 use X=0xFF
-        (unused) and Y=pedal (sendClassLimitSetting wire format)."""
+        class 2 uses X=throttle, Y=pedal (capture-verified: X lands in
+        d[39], Y in d[40], and the bike's class-2 limit display d[13]
+        tracks Y=pedal); classes 1/3 use X=0xFF (unused) and Y=pedal."""
         if class_no == 2:
             payload = bytes(
-                [0x1A, 2, pedal_kmh & 0xFF, (throttle_kmh or 0) & 0xFF]
+                [0x1A, 2, (throttle_kmh or 0) & 0xFF, pedal_kmh & 0xFF]
             )
         else:
             payload = bytes([0x1A, class_no, 0xFF, pedal_kmh & 0xFF])

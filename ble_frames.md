@@ -135,9 +135,9 @@ Phone write census for full capture: `10`×6, `14`×3, `18`×3, `50`×48, `52`×
 | 2–3 | BE u16 | 剩余容量 remaining capacity (mAh) | 7353 ≈ 72.5% of 10.14 Ah design |
 | 4–5 | BE u16 | 最大允许放电电流 max discharge | 500 (units unconfirmed: 50.0 A or 500 W) |
 | 6 | u8 | 预估剩余充电时长 charge time remaining (s) | 0 when not charging |
-| 7–8 | u8 | (app: cycles / SOH) | 0, 0 — P1 tail is shifted vs app model, see note |
+| 7–8 | u8 | (app: cycles / SOH) | 0, 0 — P1 tail is shifted vs app model, see note. v0.4.2 exposes d[7] as `battery_charge_cycles` (app model position); if stuck at 0 the real byte may be d[8] |
 | 9 | u8 | **SOH (health %)** — this is the byte we used to call "reported SOC" | always 100 here |
-| 10–12 | 3 bytes | battery temp as ASCII decimal, ×0.1 °F | `37 37 38` = "778" = 77.8 °F (pack sensor; consistent with the 71/04 battery-temp field being 0/unpopulated) |
+| 10–12 | 3 bytes | battery temp as ASCII decimal, ×0.1 °C | user-confirmed Celsius (mislabelled °F before v0.4.2); e.g. `31 31 30` = "110" = 11.0 °C (pack sensor; consistent with the 71/04 battery-temp field being 0/unpopulated) |
 | 13–32 | 10 × BE u16 | **cell voltages (mV)** | e.g. 0x0FA1 = 4001 mV; pack voltage = sum |
 | 33–36 | 4 bytes | `FF FF FF FF` | reserved / unavailable |
 | 37–38 | 2 bytes | 00 00 | unknown |
@@ -179,12 +179,12 @@ Response to `0x70 04`. Frame is 71 bytes total, seq always `0x41`. Offsets below
 | 14 | Sensing (auto) light: 1=on, 0=off | Follows a4 `[03,00,val]` writes (sendSettingCmd item 3) |
 | 47 / 48 | Experience riding / throttle: 1=slow, 2=smooth, 3=turbo (best-guess mapping, unverified) | Values cycle 1–3 during capture session |
 | 24 / 28 | Throttle sync torque / cadence flags (best-guess, unverified) | Flip together twice in capture |
-| 37 / 39 / 40 / 43 | Speed limits km/h: class1 pedal / class2 pedal / class2 throttle / class3 pedal | Track a4 `[1A,class,...]` write values exactly |
+| 37 / 39 / 40 / 43 | Speed limits km/h: class1 pedal / class2 throttle / class2 pedal / class3 pedal | Track a4 `[1A,class,...]` write values exactly; c2 roles swapped in v0.4.2 (X→d[39]=throttle, Y→d[40]=pedal, d[13] tracks Y) |
 | 6 | Brightness level 0–5 | Equals the a3 page-05 value after every write (5→4→3→2→1→0 sequence in capture) |
-| 13 (and 31, always equal) | Speed limit km/h | 24/32/45 track class (15/20/28 mph) and max-speed changes |
+| 13 (and 31, always equal) | Speed limit km/h | 24/32/45 track class (15/20/28 mph) and max-speed changes; for class 2 this is the Y=pedal limit |
 | **18** | **Real battery %** | 77 at connect → 76 at 21:58:52 → 77 after charging; matches procedures log exactly |
 | **20–23** | **Odometer, BE u32, units of 100 m** | Constant 410 (=41.0 km = 25.48 mi → displays 25.5 mi) in all 62 responses; procedures log start odometer 25.5 mi |
-| 37, 39, 40, 43 | Additional limit-like fields (values in km/h range, change with class/limit writes) | Not fully mapped |
+| 37, 39, 40, 43 | Additional limit-like fields (values in km/h range, change with class/limit writes) | Mapped in v0.4.2 — see corrected table above (c1 pedal / c2 throttle / c2 pedal / c3 pedal) |
 | 47, 48, 59 | Small enums; **59 = class (1/2/3)** | Byte 59 follows `a4 21 00 <class>` writes: 1→2→3→1… |
 
 App model `ReceiveCollectionGaugeDataModel04` confirms the label for each mapped byte and adds the unmapped ones: d[0]=assist, d[1–2]=续航里程 range (BE u16), d[3]=lock 锁车, d[4]=headlight 大灯, d[5]=ride mode 骑行模式, d[6]=brightness 背光亮度, d[7]=cruise 巡航, d[8]=walk 推行, d[9]=turn control 转向, d[10]=Turbo, d[11]=power-control mode 动力控制方式 (= sensor swap), d[12]=auto-off time, d[13]=speed-limit value, d[14]=light-sensor enable, d[15]=display unit, d[16]=password enable, d[17]=acceleration mode, **d[18]=电量百分比 battery %**, **d[19]=电池温度 battery temp — always 0 (unpopulated on P1)**, d[20–23]=总里程 odometer (BE u32 ×100 m). Bytes 24+ (one byte each, model reads to [39]+): throttle enable, sensor enable, rookie mode, turn-signal mode, torque-limit switch, cadence-limit switch, throttle limit, pedal limit, horn switch, hunting mode, front/rear light enable, limit levels 1–3 (limit + throttle + pedal each), custom limit/throttle/pedal, riding style, throttle sensitivity, NFC card 1–4 bind state, obligate, NFC-card enable, custom mode, HR zone, HR mode, current limit class.
@@ -254,8 +254,8 @@ Used for display/menu settings during 21:53–22:02 in this capture. Three-step 
 Mapped writes:
 
 - **Class:** `a4 21 00 <01|02|03>` (page `(03,01)` opened first). Status byte 59 and limit bytes 13/31 follow (class 1→24 km/h, 2→32, 3→45).
-- **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — values are km/h-scale; exact byte roles (class index vs limit vs cap) not yet isolated.
-- **Sensor swap (current app, blutter-verified):** `sendControlCmd(item=0x0F, value)` = a0 frame `[0F, 00, value]` (BE16 via `decimalToUint8List` + `reversed()`; 1=cadence, 0=torque per capture correlation with status data[11]), expecting a2 reply; the app's receive handler auto-echoes the a2 payload back as a3 (`replyMsg`). Capture-era app used page-14 a0/a3 + a4 `[03 00 val]` (that a4 item 3 is actually the sensing light). Other sendControlCmd items: experience riding 0x17, experience throttle 0x18, throttle-sync torque 0x13, throttle-sync cadence 0x14 (values 1/2/3 = slow/smooth/turbo for experience, 0/1 off/on for sync). Speed limits via sendClassLimitSetting: a4 `[1A, class, X, Y]` — class2: X=pedal km/h, Y=throttle km/h; class1/3: X=0xFF, Y=pedal km/h.
+- **Speed limits:** `1a`-prefixed a4 writes, e.g. `1a 02 20 1f`, `1a 03 ff 28`, `1a 01 ff 1a` — byte roles isolated (v0.4.2): `[1A, class, X, Y]` km/h — class2 X=throttle→status d[39], Y=pedal→d[40] (d[13] tracks Y; `1a 02 20 1f` gave d[39]=32, d[40]=31); class1/3 X=0xFF unused, Y=pedal→d[37]/d[43].
+- **Sensor swap (current app, blutter-verified):** `sendControlCmd(item=0x0F, value)` = a0 frame `[0F, 00, value]` (BE16 via `decimalToUint8List` + `reversed()`; 1=cadence, 0=torque per capture correlation with status data[11]), expecting a2 reply; the app's receive handler auto-echoes the a2 payload back as a3 (`replyMsg`). Capture-era app used page-14 a0/a3 + a4 `[03 00 val]` (that a4 item 3 is actually the sensing light). Other sendControlCmd items: experience riding 0x17, experience throttle 0x18, throttle-sync torque 0x13, throttle-sync cadence 0x14 (values 1/2/3 = slow/smooth/turbo for experience, 0/1 off/on for sync). Speed limits via sendClassLimitSetting: a4 `[1A, class, X, Y]` — class2: X=throttle km/h, Y=pedal km/h (capture-verified swap, v0.4.2); class1/3: X=0xFF, Y=pedal km/h.
 - **Write path (app code):** settings writes are a single a4 frame via `sendSettingCmdValues(item, values)` — **no page-open preamble**. `a0` also carries values (hardware-verified: `a0 [03,00,x]` sets assist instantly, `a0 [05,00,5]` sets brightness 5), so preambles silently change those settings. Receive handler auto-replies: a2→a3 echo, a6→a7 echo (`replyMsg`); a5 status 200 (0xC8) = success.
 - **Brightness:** page 05 primary setting via `a3 [05,00,<level 0-5>]` (a0+a3 pair as captured); status data[6] reads back the level (0 = Auto).
 - Other a4 ids seen: `01`, `03`, `21` (3-byte payloads, seq=03) and `1a` (4-byte payloads, seq=04) — `01` is the auto-off timeout (values track status data[12] exactly), `21` is class, `03` is sensor swap; remaining ids (brightness etc.) need a one-change-at-a-time capture.

@@ -365,7 +365,7 @@ SENSOR_TYPES = {
     },
     "battery_temp": {
         "name": "Battery Temperature",
-        "unit": "°F",
+        "unit": "°C",
         "icon": "mdi:battery-thermometer",
         "device_class": "temperature",
         "entity_category": "diagnostic",
@@ -405,9 +405,14 @@ SENSOR_TYPES = {
         "entity_category": "diagnostic",
     },
     "battery_health": {
-        "name": "Battery Health",
+        "name": "Battery Capacity",
         "unit": "%",
         "icon": "mdi:battery-heart",
+        "entity_category": "diagnostic",
+    },
+    "battery_charge_cycles": {
+        "name": "Battery Charge Cycles",
+        "icon": "mdi:counter",
         "entity_category": "diagnostic",
     },
     "max_discharge_current": {
@@ -428,30 +433,11 @@ SENSOR_TYPES = {
         "icon": "mdi:current-dc",
         "entity_category": "diagnostic",
     },
-    "battery_bus_voltage": {
-        "name": "Battery Bus Voltage",
-        "unit": "V",
-        "icon": "mdi:flash",
-        "device_class": "voltage",
-        "entity_category": "diagnostic",
-    },
-    "controller_bus_current": {
-        "name": "Controller Bus Current",
-        "unit": "A",
-        "icon": "mdi:current-dc",
-        "entity_category": "diagnostic",
-    },
-    "controller_bus_voltage": {
-        "name": "Controller Bus Voltage",
-        "unit": "V",
-        "icon": "mdi:flash",
-        "device_class": "voltage",
-        "entity_category": "diagnostic",
-    },
-    "controller_power": {
-        "name": "Controller Power",
+    "battery_power": {
+        "name": "Battery Power",
         "unit": "W",
-        "icon": "mdi:flash-outline",
+        "icon": "mdi:flash",
+        "device_class": "power",
         "entity_category": "diagnostic",
     },
     "cadence": {
@@ -492,13 +478,7 @@ SENSOR_TYPES = {
         "device_class": "power",
         "entity_category": "diagnostic",
     },
-    "display_bus_voltage": {
-        "name": "Display Bus Voltage",
-        "unit": "V",
-        "icon": "mdi:monitor-dashboard",
-        "device_class": "voltage",
-        "entity_category": "diagnostic",
-    },
+
     "fault_code": {
         "name": "System Fault Code",
         "unit": "raw",

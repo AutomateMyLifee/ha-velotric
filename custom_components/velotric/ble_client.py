@@ -428,11 +428,12 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
         if len(data) >= 14:
             # v0.4.0: d[9] is SOH (health %), not reported SOC (ble_frames.md line 145)
             result['soh_percent'] = data[9]
-            # Battery temp: ASCII decimal ×0.1 °F at d[10-12] (e.g. "778" = 77.8 °F)
+            # Battery temp: ASCII decimal ×0.1 °C at d[10-12] (e.g. "778" =
+            # 77.8 °C; raw value is Celsius — user-confirmed, was mislabelled °F)
             if len(data) >= 13:
                 try:
                     temp_str = data[10:13].decode('ascii', errors='ignore')
-                    result['battery_temp_f'] = float(temp_str) / 10.0
+                    result['battery_temp_c'] = float(temp_str) / 10.0
                 except (ValueError, UnicodeDecodeError):
                     pass
 
@@ -478,6 +479,11 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
             result['max_discharge_current_a'] = max_discharge_raw / 10.0 if max_discharge_raw > 0 else None
             # Charge time remaining (seconds) at d[6], 0 when not charging
             result['charge_time_remaining_s'] = data[6] if data[6] > 0 else None
+            # Charge cycles (u8) at d[7] — app model ReceiveWorkDataModel02
+            # ("主电循环次数") reads data[7]; P1 capture had d[7]=d[8]=0 with
+            # SOH at d[9] (tail shifted +1 vs the app's expectation). If this
+            # reads stuck at 0 the real byte may be d[8].
+            result['battery_charge_cycles'] = data[7] if len(data) > 7 else None
             # Battery current (mA, signed) at d[0-1], big-endian i16
             batt_current_raw = (data[0] << 8) | data[1]
             if batt_current_raw >= 0x8000:
@@ -599,11 +605,14 @@ def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
         result['throttle_sync_cadence'] = (
             bool(data[28]) if len(data) > 28 and data[28] in (0, 1) else None
         )
-        # Speed limits (km/h): class1 pedal, class2 pedal/throttle,
-        # class3 pedal — correlated exactly with a4 [1A,class,...] writes.
+        # Speed limits (km/h): class1 pedal, class2 throttle/pedal,
+        # class3 pedal — from a4 [1A,class,...] writes: X lands in d[39],
+        # Y in d[40], and the bike's single class-2 limit display (d[13])
+        # tracks Y. Class 2: X=throttle, Y=pedal (labels were swapped in
+        # v0.4.1 and earlier; capture-verified fix).
         result['speed_class1_pedal_kmh'] = data[37] if len(data) > 37 else None
-        result['speed_class2_pedal_kmh'] = data[39] if len(data) > 39 else None
-        result['speed_class2_throttle_kmh'] = data[40] if len(data) > 40 else None
+        result['speed_class2_throttle_kmh'] = data[39] if len(data) > 39 else None
+        result['speed_class2_pedal_kmh'] = data[40] if len(data) > 40 else None
         result['speed_class3_pedal_kmh'] = data[43] if len(data) > 43 else None
         brightness = data[6] if len(data) > 6 else None
         result['brightness_level'] = (
