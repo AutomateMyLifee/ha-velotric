@@ -127,25 +127,43 @@ Phone write census for full capture: `10`×6, `14`×3, `18`×3, `50`×48, `52`×
 
 ## Battery Frames (0x73)
 
-**Sub 02 (battery main):** payload[0]=`02`; cells are 10 × big-endian u16 mV at payload[14..33] (e.g. `0f a1` = 4001 mV). Pack voltage = sum of cells; avg cell for SOC curves.
+**Sub 02 (battery main), 39-byte data** — decoded from app model `ReceiveWorkDataModel02` + validation on captured frames:
 
-**Reported-SOC byte is useless:** payload[10] was `0x64` (100) in all 8 sub-02 frames in this capture while the bike displayed 76–77%.
+| Offset | Size | Field | Notes |
+|---|---|---|---|
+| 0–1 | BE i16 | 主电电流 current (mA) | 0xFFEA = −22 mA trickle |
+| 2–3 | BE u16 | 剩余容量 remaining capacity (mAh) | 7353 ≈ 72.5% of 10.14 Ah design |
+| 4–5 | BE u16 | 最大允许放电电流 max discharge | 500 (units unconfirmed: 50.0 A or 500 W) |
+| 6 | u8 | 预估剩余充电时长 charge time remaining (s) | 0 when not charging |
+| 7–8 | u8 | (app: cycles / SOH) | 0, 0 — P1 tail is shifted vs app model, see note |
+| 9 | u8 | **SOH (health %)** — this is the byte we used to call "reported SOC" | always 100 here |
+| 10–12 | 3 bytes | battery temp as ASCII decimal, ×0.1 °F | `37 37 38` = "778" = 77.8 °F (pack sensor; consistent with the 71/04 battery-temp field being 0/unpopulated) |
+| 13–32 | 10 × BE u16 | **cell voltages (mV)** | e.g. 0x0FA1 = 4001 mV; pack voltage = sum |
+| 33–36 | 4 bytes | `FF FF FF FF` | reserved / unavailable |
+| 37–38 | 2 bytes | 00 00 | unknown |
 
-**Real SOC is in `0x71` sub 04, data[18]** (see Status Frame). Charge frame (`0x73` sub 04) has no byte that consistently matches the displayed SOC.
+**The "reported-SOC byte is useless" mystery is solved:** payload[10] is **SOH (state of health, 100%)**, not SOC — that's why it never matched the displayed charge level. Real SOC is in `0x71` sub 04, data[18].
 
-**Charge frame layout** (payload, 39 bytes; payload[0]=`04`):
+**D2-vs-P1 divergence:** the app's model_02 (0pb fields, posted to the cloud via `postElectricSystemData`) reads its tail fields one byte off from what P1 firmware actually sends (it expects cells at data[9+] and reads the cloud "cell" fields from overlapping byte windows). The P1 layout above is what the bike really sends — treat the app model's 0pb tail as unreliable for P1; the head fields (current/capacity/max-discharge/charge-time) match.
 
-| Offset | Meaning |
-|---|---|
-| 3, 4 | Charge state — `04 04` only while actually charging (both `00` otherwise) |
-| 6–7 | Max charge current, BE u16 mA — constant **2170** in all 44 captured frames (charger rating, present whether charging or not) |
-| 16 (= 18 = 19) | **Controller temperature °F** — matches decoded `control-temp` snapshots within ~1 °F (raw log 67–69 vs snapshots 66–68 °F; BTSnoop 66–72 °F stationary). Raw byte runs 10–13 °F above the bike display in hardware tests (65→55, 67→57, 66→53 °F); integration subtracts 11 °F |
-| 17 | Varies (0x00 in raw-log session, 0x22–0x27 in BTSnoop) — unidentified |
-| 24–25 | BE u16, decreases slowly when discharging, rises when charging; ≈ remaining range in 10 m units is the leading hypothesis (8714 @ ~90% and 7353 @ 77% both imply ~96 km full range) — not confirmed |
-| 26–29 | `01 00 .. ..` rolling bytes — unidentified |
-| 34 | Jittery byte (57–78 in raw-log session, 0–3 in BTSnoop) — unidentified; not motor temp (snapshot motor-temp 31 °F/87 °F does not correlate) |
+**Sub 03 (battery detail), 16-byte data** — fully decoded from app model `ReceiveWorkDataModel03`; all 16 bytes are single u8 fields and **P1 matches the app model exactly**:
 
-**Actual (taper) charge current is not exposed** in any frame found: the single charging frame in the BTSnoop capture shows no field jumping to ~2000 mA. **No countdown/time-remaining field exists** either (nothing decrements 1:1 with wall clock). Time-to-full must be estimated from SOC% and current; the frame's 2170 mA max is the best available current figure (taper near full makes linear estimates optimistic).
+| Offset | Field | Observed |
+|---|---|---|
+| 0 | 系统故障码 system fault code | 0; 4 at t=600 s |
+| 1 | 系统告警码 system warning code | 0; 4 at t=600 s |
+| 2 | **电机温度 motor temp (°F)** | 34 rest → 54 after riding |
+| 3 | **控制器温度 controller temp (°F)** | 47 → 60 |
+| 4 | 电池电芯1温度 battery cell-1 temp (°F) | 55–56 |
+| 5 | 电池电芯2温度 battery cell-2 temp (°F) | 55 |
+| 6 | 电池电芯3温度 battery cell-3 temp (°F) | 255 = N/A (sensor not populated) |
+| 7 | 电池MOS温度 battery MOS temp (°F) | 56 |
+| 8–14 | flags: 电池过压 overvolt, 电池低压 undervolt, 主电容量过低 main-capacity-low, 备电容量过低 backup-battery-low, 主电进水 water ingress, 车辆非法移动 illegal movement, 控制器低电电压保护 controller low-voltage protection | all 0 |
+| 15 | (16th field, unlabeled in app) | constant 1 |
+
+**Sub 04 (controller/battery status), 38-byte data** — app model `ReceiveWorkDataModel04` labels: controller work state, fingerprint state, fault code, warning code, wheel diameter, **wheel circumference (2170 mm — this is the constant "2170" we previously mis-read as max charge current!)**, pedal counter, pedal revolution counter, wheel RPM, controller 13 V / 15 V rail voltages, torque current, taillight current, 5 V peripheral current, throttle supply current, design capacity, FCC, RM (remaining capacity — 0x1CB9 = 7353 mAh at data[23..24], matching sub-02 data[2..3]). Confirmed: data[2..3] = fault/warning codes (04 04 at t=600, same values as sub-03). The earlier "charge state 04 04 / max charge current 2170 mA" interpretation is superseded.
+
+The pre-blutter "charge frame layout" for sub 04 (charge state at 3–4, max charge current 2170 mA at 6–7, controller temp at 16) is superseded by the model_04 mapping above — "2170" was wheel circumference, and the `04 04` bytes are fault/warning codes. **Actual (taper) charge current remains not exposed** in any frame found; time-to-full must still be estimated from SOC% and current.
 
 ---
 
@@ -169,15 +187,43 @@ Response to `0x70 04`. Frame is 71 bytes total, seq always `0x41`. Offsets below
 | 37, 39, 40, 43 | Additional limit-like fields (values in km/h range, change with class/limit writes) | Not fully mapped |
 | 47, 48, 59 | Small enums; **59 = class (1/2/3)** | Byte 59 follows `a4 21 00 <class>` writes: 1→2→3→1… |
 
-Other bytes (1, 2, 4, 6, 11, 14, 30…) change with settings but are not yet mapped. Note the app polls this frame every 11 s, so several user taps can fall between snapshots — per-write attribution from this capture alone is smeared.
+App model `ReceiveCollectionGaugeDataModel04` confirms the label for each mapped byte and adds the unmapped ones: d[0]=assist, d[1–2]=续航里程 range (BE u16), d[3]=lock 锁车, d[4]=headlight 大灯, d[5]=ride mode 骑行模式, d[6]=brightness 背光亮度, d[7]=cruise 巡航, d[8]=walk 推行, d[9]=turn control 转向, d[10]=Turbo, d[11]=power-control mode 动力控制方式 (= sensor swap), d[12]=auto-off time, d[13]=speed-limit value, d[14]=light-sensor enable, d[15]=display unit, d[16]=password enable, d[17]=acceleration mode, **d[18]=电量百分比 battery %**, **d[19]=电池温度 battery temp — always 0 (unpopulated on P1)**, d[20–23]=总里程 odometer (BE u32 ×100 m). Bytes 24+ (one byte each, model reads to [39]+): throttle enable, sensor enable, rookie mode, turn-signal mode, torque-limit switch, cadence-limit switch, throttle limit, pedal limit, horn switch, hunting mode, front/rear light enable, limit levels 1–3 (limit + throttle + pedal each), custom limit/throttle/pedal, riding style, throttle sensitivity, NFC card 1–4 bind state, obligate, NFC-card enable, custom mode, HR zone, HR mode, current limit class.
 
-The 0x71 sub 02 short status (response to `0x70 02`, every 13 s) is a 24-byte data frame; fields not yet mapped.
+Note the app polls this frame every 11 s, so several user taps can fall between snapshots — per-write attribution from this capture alone is smeared.
+
+**0x71 sub 02 short status** (response to `0x70 02`, every 13 s, 23-byte data) — parsed by app model `ReceiveCollectionGaugeDataModel02`; fields (one byte each): lock state, headlight, ride mode, assist level, brightness, cruise, walk mode, turn control, Turbo, power-control mode, throttle, sensor, rookie mode, turn-signal mode. Empirically: data[2] and data[3] track the assist level (they mirror each other), data[4] tracks ride-mode changes, and data[11]/data[14] flip alongside the same flips seen in 71/04 (e.g. at t≈132 s). Full byte↔field order for P1 still to be pinned from a one-change-at-a-time capture.
 
 ---
 
-## Riding Frame (0x73 sub 01)
+## Riding Frame (0x73 sub 01) — FULLY DECODED (blutter model `ReceiveWorkDataModel01` + numeric validation)
 
-Carries speed and an **incremental** trip-distance value (big-endian meters at payload[8..9] in the frame layout used by the integration's parser). It is not cumulative: the displayed trip/odometer totals are accumulated elsewhere (odometer total is in `0x71` sub 04, above). Assist/class are **not** in this frame.
+Response to `0x72 01`, 32 data bytes (data = payload minus sub-cmd). Field list comes from the app's own model (`0pa1`–`0pa22`, Chinese labels in `toString`); offsets validated against captured frames (e.g. t=0.446: batt current −22 mA, batt voltage 40.01 V, speed limit 24 km/h, lights on).
+
+| Offset | Size | Field | Notes |
+|---|---|---|---|
+| 0 | u8 | 车速 speed (km/h) | |
+| 1–2 | BE u16 | 力矩基准值 torque reference | ~829 at rest |
+| 3–4 | BE u16 | 力矩实时值 torque realtime | ~819 at rest |
+| 5 | u8 | 踩踏频率 cadence (rpm) | |
+| 6 | u8 | **控制器温度 controller temp (°F)** | 47→60 across session; matches 73/03 data[3] |
+| 7 | u8 | **电机温度 motor temp (°F)** | 34 at rest → 54 after riding; matches 73/03 data[2] |
+| 8 | u8 | 限速 speed limit (km/h) | 24 = class 1 |
+| 9 | u8 | 灯光 lights on/off | 1 = on |
+| 10 | u8 | 动力输出方式 power output mode | 3 at rest |
+| 11 | u8 | 助力档位 assist level | 0 = off |
+| 12–13 | BE u16 | 骑行踩踏功率 pedal power (W) | 0 at rest |
+| 14 | u8 | 系统功率源 power source | 1 = battery |
+| 15–16 | BE u16 | 转把值 throttle (raw ADC) | ~844 baseline |
+| 17 | u8 | 刹把值 brake (0/1) | |
+| 18–19 | BE i16 | **电池总线电流 battery bus current (mA)** | 0xFFEA = −22 mA at trickle; matches 73/02 current |
+| 20–21 | BE u16 | **电池总线电压 battery bus voltage (mV)** | 0x0FA1 = 40.01 V |
+| 22–23 | BE i16 | 控制器总线电流 controller bus current (mA) | 0 at rest |
+| 24–25 | BE u16 | 控制器总线电压 controller bus voltage (mV) | 39.70 V (slight sag vs battery) |
+| 26–27 | BE u16 | 控制器输出功率 controller output power (W) | 0 at rest |
+| 28–29 | BE u16 | 仪表总线电压 display bus voltage (mV) | 39.77 V |
+| 30, 31 | u8 | 0pa21 / 0pa22 (unlabeled) | only present if len > 30 |
+
+The earlier "trip distance at payload[8..9]" reading is superseded — that region is motor temp + speed limit. Trip/odometer totals are not in this frame (odometer total is in `0x71` sub 04).
 
 ---
 
@@ -253,8 +299,18 @@ On aclh=4 from 22:03:43 (controller update V010→V013 per procedures log):
 
 - Meaning of the `F7` prefix byte in the time frame (constant in this capture).
 - `0x81` entry byte `p3`; `a5` status semantics; full `a4` setting-id/page map.
-- Exact semantics of status data[12] (timeout) and fields 37/39/40/43/47/48.
+- 0x73 sub-02: units of the 500 "max discharge" field; meaning of bytes 7–8 and 37–38; what fault/warning code 4 at t=600 s means (appeared during charging).
+- 0x73 sub-04: exact byte offsets for the wheel-RPM/13 V/15 V/torque-current/taillight/5 V/throttle-current/design-capacity/FCC fields (labels known from model_04; offsets not yet traced).
+- 0x71 sub-02: exact byte↔field order for P1.
 - `0x74` purpose; actual charge current (still not identified in any frame).
 - Why the `0x15` time ACK is consistently delayed ~1.02 s.
+
+## App-Code Reference (blutter decompile, app 4.5.6, Dart 3.4.4)
+
+Decompiled output: `captures/blutter_out/asm/` (also `pp.txt`, `blutter_frida.js`). Key classes: `bycicle_ble/d2/models/receive_work_data_model_0{1..4}.dart` (73/01–04), `receive_collection_gauge_data_model_0{2,4}.dart` (71/02, 71/04), `receive_riding_data_model.dart` (0x76 live stream — real-time power/heart-rate model, not yet mapped), `d2_ble.dart` (all send* command builders), `uint8list_extension.dart` (`toInt` = big-endian hex-concat of a byte window, radix 16).
+
+- The four work models' `toCodeMap`s are combined and POSTed to the cloud (`AccountRespository.postElectricSystemData`) — they are telemetry, not the app's display path for P1 (and model_02's tail offsets don't match P1 firmware — see D2-vs-P1 divergence note).
+- The app queries 73/0N via `sendWorkDataCollection(N)` = `0x72 [N]` and strips the sub-command byte before the model's `fromData`.
+- Auth codebook tables, `0x14` time format and command builders confirmed earlier are all visible in the decompile and match the working integration.
 
 *Generated from `captures/btsnoop_hci_full.log` + `btsnoop_hci_full-precedures.md` + `velotric_raw_capture.log` analysis.*

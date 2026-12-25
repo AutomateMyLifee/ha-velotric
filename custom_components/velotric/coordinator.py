@@ -93,6 +93,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         # Serializes connection setup so concurrent callers (poll cycle vs
         # config flow) cannot create orphaned BLE clients
         self._setup_lock = asyncio.Lock()
+        # Background initial-data fetch started by _async_setup; the first
+        # poll awaits it instead of racing it on the BLE response queue.
+        self._initial_fetch_task: Optional[asyncio.Task] = None
 
     async def async_register_ble_callback(self):
         """Register Bluetooth callback to detect bike advertisements."""
@@ -321,11 +324,12 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug("Extra auth frame 0x%02X responses: %d", frame[2], len(responses))
                 await asyncio.sleep(0.2)
 
-            # Initial data fetch (best effort; first poll will retry)
-            try:
-                await self._fetch_all_data()
-            except UpdateFailed:
-                _LOGGER.info("Initial data fetch incomplete; will retry on next poll")
+            # Initial data fetch runs in the background: entry setup must not
+            # block (or get cancelled) waiting on slow BLE proxy round trips.
+            # The first poll awaits this task instead of racing it.
+            self._initial_fetch_task = self.hass.async_create_task(
+                self._async_initial_fetch()
+            )
 
             return True
         except Exception as e:
@@ -338,6 +342,17 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 self.ble_client = None
             self._connected = False
             return False
+
+    async def _async_initial_fetch(self):
+        """Run the initial data fetch; never raises (best effort)."""
+        try:
+            await self._fetch_all_data()
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # pylint: disable=broad-except
+            _LOGGER.info(
+                "Initial data fetch incomplete (%s); will retry on next poll", err
+            )
     
     async def _async_update_data(self) -> Dict[str, Any]:
         """Fetch data from the bike. Returns stale data on failure to keep entities available."""
@@ -367,6 +382,18 @@ class VelotricCoordinator(DataUpdateCoordinator):
             if ble is None:
                 _LOGGER.warning("BLEClient is None, skipping data fetch")
                 return self._build_state()
+
+            # If the background initial fetch (from entry setup) is still
+            # running, await it instead of issuing a parallel query burst on
+            # the same BLE response queue.
+            task = self._initial_fetch_task
+            if task is not None and not task.done():
+                try:
+                    await task
+                except Exception:  # pylint: disable=broad-except
+                    pass
+                return self._build_state()
+            self._initial_fetch_task = None
 
             # Send queries sequentially to avoid response queue mixing
             # The bike responds to each query with a specific sub-cmd in the 0x73 response
@@ -1041,6 +1068,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
 
     async def async_shutdown(self):
         """Clean up on shutdown."""
+        if self._initial_fetch_task is not None and not self._initial_fetch_task.done():
+            self._initial_fetch_task.cancel()
+        self._initial_fetch_task = None
         if self._ble_callback_unsub:
             self._ble_callback_unsub()
             self._ble_callback_unsub = None
