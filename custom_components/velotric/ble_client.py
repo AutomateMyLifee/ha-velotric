@@ -127,6 +127,8 @@ class VelotricBLEClient:
         self._connected = False
         # v0.4.0: raw BLE frame logging toggle (mirrors the config option)
         self.log_raw_frames = False
+        # v0.4.4: one-shot diagnostic proving notifications reach this handler
+        self._first_notification_seen = False
         self._auth_frames = auth_frames if auth_frames is not None else AUTH_FRAMES
         self._query_frames = query_frames if query_frames is not None else QUERY_FRAMES
 
@@ -188,6 +190,12 @@ class VelotricBLEClient:
 
     def _handle_notification(self, sender: BleakGATTCharacteristic, data: bytearray):
         """Handle incoming notifications."""
+        if not self._first_notification_seen:
+            self._first_notification_seen = True
+            _LOGGER.info(
+                "First BLE notification received; raw frame logging is %s",
+                "ON" if self.log_raw_frames else "OFF",
+            )
         if self.log_raw_frames:
             _LOGGER.info("RX frame: %s", bytes(data).hex().upper())
         frames = VelotricFrame.parse(bytes(data))

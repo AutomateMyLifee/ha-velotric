@@ -445,18 +445,6 @@ SENSOR_TYPES = {
         "device_class": "speed",
         "entity_category": "diagnostic",
     },
-    "throttle": {
-        "name": "Throttle",
-        "unit": "raw",
-        "icon": "mdi:knob",
-        "entity_category": "diagnostic",
-    },
-    "brake": {
-        "name": "Brake",
-        "unit": "raw",
-        "icon": "mdi:pause-circle",
-        "entity_category": "diagnostic",
-    },
     "pedal_power": {
         "name": "Pedal Power",
         "unit": "W",

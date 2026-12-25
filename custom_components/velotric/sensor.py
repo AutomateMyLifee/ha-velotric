@@ -120,8 +120,6 @@ async def async_setup_entry(
         "pedal_power",
         "cadence",
         "speed",
-        "throttle",
-        "brake",
         "fault_code",
         "warning_code",
     ]:
@@ -452,10 +450,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "cadence_rpm", None)
         elif key == "speed":
             return _safe_get(data, "speed_kmh", None)
-        elif key == "throttle":
-            return _safe_get(data, "throttle_raw", None)
-        elif key == "brake":
-            return _safe_get(data, "brake", None)
         elif key == "fault_code":
             return _safe_get(data, "system_fault_code", None)
         elif key == "warning_code":
