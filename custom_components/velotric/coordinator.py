@@ -926,7 +926,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 _LOGGER.info("Ride tuning fetch failed; using cache")
         return self._ride_tuning_data
 
-    async def async_connect(self, timeout: float = 15.0) -> bool:
+    async def async_connect(self, timeout: float = 30.0) -> bool:
         """Connect and authenticate to the bike.
 
         Public entry point for config flow and services. Serialized via
@@ -945,7 +945,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if self._connected and self.ble_client:
             return True
         try:
-            return await self.async_connect(timeout=15.0)
+            return await self.async_connect(timeout=30.0)
         except Exception:  # pylint: disable=broad-except
             return False
 

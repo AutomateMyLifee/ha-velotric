@@ -19,6 +19,7 @@ from .const import (
     SERVICE_UUID, WRITE_UUID, NOTIFY_UUID, CCCD_UUID,
     FRAME_HEADER, FRAME_TERMINATOR,
     CMD_AUTH_CHALLENGE, CMD_AUTH_ACK, CMD_RESPONSE,
+    build_auth_challenge_frame,
     CMD_QUERY, QUERY_BATTERY, QUERY_RIDING, QUERY_BATTERY_DETAIL, QUERY_CHARGE,
     CMD_FIRMWARE, CMD_FIRMWARE_RESP,
     AUTH_FRAMES_BASE, AUTH_FRAMES, QUERY_FRAMES,
@@ -266,35 +267,63 @@ class VelotricBLEClient:
         return seq
 
     async def run_auth_sequence(self) -> bool:
-        """Run the authentication sequence."""
+        """Run the authentication sequence.
+
+        Every frame waits only for its expected reply (auth ACK for the
+        0x10 challenges, 0x15 for the time frame, 0x19/0x83 for the
+        config frames) instead of burning the full response timeout on
+        each frame. A challenge the bike rejects (ACK payload 01 = the
+        codebook table entry was not recognised) is regenerated and
+        retried; after repeated invalid ACKs the bike drops the
+        connection on the next config write, so give up by then instead
+        of failing later with a confusing "no valid responses".
+        """
+        expected_ack = {
+            CMD_AUTH_CHALLENGE: CMD_AUTH_ACK,  # 0x10 -> 0x11
+            0x14: 0x15,  # time set -> time ACK
+            0x18: 0x19,  # config1 -> bike status
+            0x82: 0x83,  # config3 -> bike status
+        }
         for i, frame in enumerate(self._auth_frames):
             _LOGGER.debug("Auth frame %d: %s", i, frame.hex())
-            stop = CMD_AUTH_ACK if i < 2 else None
-            responses = await self.send_frame(
-                frame, wait_for_response=2.0, stop_on_cmd=stop
-            )
-            _LOGGER.debug("Auth frame %d responses: %d frames", i, len(responses))
-            for r in responses:
-                _LOGGER.debug("  Response: %s", r)
-            ack_frames = [f for f in responses if f.cmd == CMD_AUTH_ACK]
-            if ack_frames and i < 2:
+            cmd = frame[2] if len(frame) > 2 else None
+            stop = expected_ack.get(cmd)
+            attempt = 0
+            while True:
+                responses = await self.send_frame(
+                    frame, wait_for_response=2.0, stop_on_cmd=stop
+                )
+                _LOGGER.debug("Auth frame %d responses: %d frames", i, len(responses))
+                for r in responses:
+                    _LOGGER.debug("  Response: %s", r)
+                ack_frames = [f for f in responses if f.cmd == CMD_AUTH_ACK]
+                if not ack_frames:
+                    _LOGGER.info("Auth frame %d ACK not received, continuing", i)
+                    break
+                if cmd != CMD_AUTH_CHALLENGE:
+                    break
                 verdict = ack_frames[0].payload[0] if ack_frames[0].payload else None
                 _LOGGER.info(
                     "Auth challenge %d verdict payload=%s (00=valid, 01=invalid)",
                     i,
                     verdict,
                 )
-                if verdict == 0x01:
-                    # Bike explicitly rejected the binding key; further frames
-                    # are pointless and the failure would only surface later
-                    # as a confusing "no valid responses this poll".
+                if verdict != 0x01:
+                    break
+                attempt += 1
+                if attempt > 2:
                     _LOGGER.warning(
-                        "Auth challenge %d rejected by bike (binding key invalid); aborting auth",
+                        "Auth challenge %d rejected by bike 3 times (codebook "
+                        "table entry not recognised); aborting auth",
                         i,
                     )
                     return False
-            elif not ack_frames:
-                _LOGGER.info("Auth frame %d ACK not received, continuing", i)
+                _LOGGER.info(
+                    "Regenerating auth challenge %d and retrying (%d/2)", i, attempt
+                )
+                frame = build_auth_challenge_frame()
+                self._auth_frames[i] = frame
+                await asyncio.sleep(0.2)
             await asyncio.sleep(0.3)
         return True
 
