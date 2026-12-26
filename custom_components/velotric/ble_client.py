@@ -197,7 +197,10 @@ class VelotricBLEClient:
                 "ON" if self.log_raw_frames else "OFF",
             )
         if self.log_raw_frames:
-            _LOGGER.info("RX frame: %s", bytes(data).hex().upper())
+            # WARNING level: custom integrations log at INFO by default,
+            # but the HA default logger config hides INFO unless the
+            # integration logger is raised. WARNING always shows.
+            _LOGGER.warning("RX frame: %s", bytes(data).hex().upper())
         frames = VelotricFrame.parse(bytes(data))
         for frame in frames:
             if self._notification_callback:
@@ -243,7 +246,7 @@ class VelotricBLEClient:
                 break
 
         if self.log_raw_frames:
-            _LOGGER.info("TX frame: %s", frame_bytes.hex().upper())
+            _LOGGER.warning("TX frame: %s", frame_bytes.hex().upper())
         else:
             _LOGGER.debug("WRITE: %s", frame_bytes.hex())
         try:
@@ -639,6 +642,10 @@ def parse_ride_tuning_response(frame: VelotricFrame) -> Dict[str, Any]:
 
     Payload is 5 entries x 6 bytes:
     [id][max_torque%][assistance%][assisted_start][00][p3]
+    p3 is the bike's estimated range (km) for that mode at its current
+    torque/assistance settings — capture-validated: the p3 values (80,
+    45, 37, 34 km) match the 0x71 d[1:3] range reported while each
+    mode was active.
     """
     if frame.cmd != 0x81:
         return {}
@@ -651,5 +658,6 @@ def parse_ride_tuning_response(frame: VelotricFrame) -> Dict[str, Any]:
             "assistance": p[i + 2],
             "assisted_start": p[i + 3],
             "p3": p[i + 5],
+            "range_km": p[i + 5] if p[i + 5] not in (0, 0xFF) else None,
         })
     return {"entries": entries, "raw": p.hex()}

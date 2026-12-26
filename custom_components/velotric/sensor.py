@@ -110,9 +110,6 @@ async def async_setup_entry(
         # main, 73/03 battery detail)
         "battery_temp",
         "motor_temp",
-        "cell_temp_1",
-        "cell_temp_2",
-        "cell_temp_3",
         "mos_temp",
         "battery_health",
         "battery_charge_cycles",
@@ -123,7 +120,7 @@ async def async_setup_entry(
         "speed",
         "fault_code",
         "warning_code",
-        # v0.5.0
+        # v0.4.5
         "error_message",
         "range",
     ]:
@@ -304,8 +301,13 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         # only set it for sensors without a timestamp device_class. Counters
         # (odometer, trip distance, charge cycles) use TOTAL_INCREASING.
         if self._attr_device_class != SensorDeviceClass.TIMESTAMP:
-            if SENSOR_TYPES.get(sensor_key, {}).get("state_class") == "total_increasing":
+            declared = SENSOR_TYPES.get(sensor_key, {}).get("state_class")
+            if declared == "total_increasing":
                 self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+            elif declared == "none":
+                # Text sensors (e.g. System Error Message): a numeric
+                # state_class would make HA try int()/float() the value.
+                self._attr_state_class = None
             else:
                 self._attr_state_class = SensorStateClass.MEASUREMENT
 
@@ -423,13 +425,21 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "motor_temp":
             return _safe_get(data, "motor_temp_f", None)
         elif key == "battery_temp":
-            return _safe_get(data, "battery_temp_c", None)
-        elif key == "cell_temp_1":
-            return _safe_get(data, "cell_temp_1_f", None)
-        elif key == "cell_temp_2":
-            return _safe_get(data, "cell_temp_2_f", None)
-        elif key == "cell_temp_3":
-            return _safe_get(data, "cell_temp_3_f", None)
+            # Average of the per-cell temperature probes (73/03), the
+            # same values the app shows. The bus-reported battery_temp_c
+            # (73/02 string field) has been reading wrong on hardware;
+            # it's kept as an attribute for comparison.
+            temps = [
+                t for t in (
+                    _safe_get(data, "cell_temp_1_f", None),
+                    _safe_get(data, "cell_temp_2_f", None),
+                    _safe_get(data, "cell_temp_3_f", None),
+                ) if isinstance(t, (int, float))
+            ]
+            if not temps:
+                return None
+            avg_f = sum(temps) / len(temps)
+            return round((avg_f - 32) * 5 / 9, 1)
         elif key == "mos_temp":
             return _safe_get(data, "mos_temp_f", None)
         elif key == "battery_health":
@@ -466,6 +476,19 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return self._calculate_charge_complete()
         return None
 
+    @property
+    def extra_state_attributes(self) -> Optional[Dict[str, Any]]:
+        """Per-cell temperatures as attributes on the Battery Temperature entity."""
+        if self._sensor_key != "battery_temp":
+            return None
+        data = self.coordinator.data or {}
+        return {
+            "cell_temp_1_f": _safe_get(data, "cell_temp_1_f", None),
+            "cell_temp_2_f": _safe_get(data, "cell_temp_2_f", None),
+            "cell_temp_3_f": _safe_get(data, "cell_temp_3_f", None),
+            "bus_reported_c": _safe_get(data, "battery_temp_c", None),
+        }
+
     @staticmethod
     def _error_message(data: Optional[Dict[str, Any]]) -> Optional[str]:
         """Decode fault + warning bytes into human-readable messages.
@@ -487,7 +510,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             code = format_error_code(warning)
             text = f"{code}: {message}" if message else f"{code}: unknown warning"
             return f"Warning {text}"
-        return "OK"
+        # No fault and no warning: report nothing (None = unavailable)
+        return None
 
     def _calculate_charge_time(self) -> Optional[float]:
         """Calculate estimated time to 100% charge.

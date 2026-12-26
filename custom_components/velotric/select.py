@@ -50,7 +50,11 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
         elif key == "assist":
             self._attr_name = "Assist Level"
             self._attr_icon = "mdi:gauge"
-            self._attr_options = list(ASSIST_MODE_LABELS)  # 5 levels: Off/Eco/Trail/Sport/Boost
+            # Pulse sits above Off, mirroring the app's assist picker.
+            # Pulse is not an assist byte — it's menu-setting item 0x20
+            # (see coordinator.async_set_pulse_mode); state is
+            # optimistic (no BLE readback byte identified).
+            self._attr_options = ["Pulse"] + list(ASSIST_MODE_LABELS)
         elif key == "auto_off":
             self._attr_name = "Auto Power Off"
             self._attr_icon = "mdi:timer-off-outline"
@@ -87,6 +91,8 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
             option = f"Class {value}"
             return option if option in self._attr_options else None
         if self._key == "assist":
+            if data.get("pulse_mode"):
+                return "Pulse"
             value = data.get("assist_mode")
             return ASSIST_LABEL_BY_BYTE.get(value) if isinstance(value, int) else None
         if self._key == "auto_off":
@@ -112,9 +118,19 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
             if self._key == "class":
                 ok = await coordinator.async_set_class(int(option.split()[-1]))
             elif self._key == "assist":
-                ok = await coordinator.async_set_assist_level(
-                    ASSIST_MODE_BYTES[option]
-                )
+                if option == "Pulse":
+                    ok = await coordinator.async_set_pulse_mode(True)
+                else:
+                    # Leaving Pulse: turn it off before applying the level
+                    if coordinator.data and coordinator.data.get("pulse_mode"):
+                        ok = await coordinator.async_set_pulse_mode(False)
+                        if not ok:
+                            raise HomeAssistantError(
+                                "Failed to disable Pulse Mode on the bike."
+                            )
+                    ok = await coordinator.async_set_assist_level(
+                        ASSIST_MODE_BYTES[option]
+                    )
             elif self._key == "auto_off":
                 minutes = 0 if option == "Off" else int(option.split()[0])
                 ok = await coordinator.async_set_auto_off(minutes)

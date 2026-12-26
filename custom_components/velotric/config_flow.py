@@ -431,7 +431,7 @@ class VelotricOptionsFlow(OptionsFlow):
         """
         _state: dict[str, Any] = state or {}
 
-        def _slider(name, default, minimum, maximum, unit=None):
+        def _slider(name, default, minimum, maximum, unit=None, description=None):
             cfg: dict[str, Any] = {
                 "min": minimum, "max": maximum, "step": 1,
                 "mode": selector.NumberSelectorMode.SLIDER,
@@ -442,6 +442,7 @@ class VelotricOptionsFlow(OptionsFlow):
                 name,
                 default,
                 selector.NumberSelector(selector.NumberSelectorConfig(**cfg)),
+                description,
             )
 
         def _select(name, options, default):
@@ -453,23 +454,28 @@ class VelotricOptionsFlow(OptionsFlow):
                         options=options, mode=selector.SelectSelectorMode.DROPDOWN
                     )
                 ),
+                None,
             )
 
-        ride_specs: list[tuple[str, Any, Any]] = []
+        ride_specs: list[tuple[str, Any, Any, Any]] = []
         for prefix, mode_id in [("eco", 1), ("trail", 3), ("sport", 4), ("boost", 5)]:
             cur = entries.get(mode_id, {})
-            ride_specs.append(_slider(f"{prefix}_max_torque", cur.get("max_torque", 0), 0, 100, "%"))
+            # Per-mode range estimate from the bike (0x81 p3 byte),
+            # shown as a read-only description under the first slider.
+            rng = cur.get("range_km")
+            desc = f"Estimated range at these settings: {rng} km" if rng else None
+            ride_specs.append(_slider(f"{prefix}_max_torque", cur.get("max_torque", 0), 0, 100, "%", desc))
             ride_specs.append(_slider(f"{prefix}_assistance", cur.get("assistance", 0), 0, 100, "%"))
             ride_specs.append(_slider(f"{prefix}_assisted_start", cur.get("assisted_start", 0), 0, 10))
 
         exp_labels = {1: "Slow", 2: "Smooth", 3: "Turbo"}
-        exp_specs: list[tuple[str, Any, Any]] = [
+        exp_specs: list[tuple[str, Any, Any, Any]] = [
             _select("experience_riding", ["Slow", "Smooth", "Turbo"],
                     exp_labels.get(_state.get("experience_riding"), "Smooth")),
             _select("experience_throttle", ["Slow", "Smooth", "Turbo"],
                     exp_labels.get(_state.get("experience_throttle"), "Smooth")),
         ]
-        sync_specs: list[tuple[str, Any, Any]] = [
+        sync_specs: list[tuple[str, Any, Any, Any]] = [
             _select("throttle_sync_torque", ["Off", "On"],
                     "On" if _state.get("throttle_sync_torque") else "Off"),
             _select("throttle_sync_cadence", ["Off", "On"],
@@ -481,7 +487,7 @@ class VelotricOptionsFlow(OptionsFlow):
                 return fallback
             return max(10, min(30, round(kmh * 0.621371)))
 
-        speed_specs: list[tuple[str, Any, Any]] = [
+        speed_specs: list[tuple[str, Any, Any, Any]] = [
             _slider("speed_class1_pedal", _to_mph(_state.get("speed_class1_pedal_kmh"), 20), 10, 30, "mph"),
             _slider("speed_class2_pedal", _to_mph(_state.get("speed_class2_pedal_kmh"), 20), 10, 30, "mph"),
             _slider("speed_class2_throttle", _to_mph(_state.get("speed_class2_throttle_kmh"), 20), 10, 30, "mph"),
@@ -502,8 +508,11 @@ class VelotricOptionsFlow(OptionsFlow):
         # labels ("Trail Max Torque (%)" instead of "trail_max_torque").
         flat: dict[Any, Any] = {}
         for _sec_name, specs in sections:
-            for fname, fdefault, fsel in specs:
-                flat[vol.Optional(fname, default=fdefault)] = fsel
+            for fname, fdefault, fsel, fdesc in specs:
+                kwargs: dict[str, Any] = {"default": fdefault}
+                if fdesc:
+                    kwargs["description"] = fdesc
+                flat[vol.Optional(fname, **kwargs)] = fsel
         return vol.Schema(flat)
 
     def _adjust_curve_at_voltage(self, curve: list[list[float]], voltage: float, target_soc: int) -> list[list[float]]:

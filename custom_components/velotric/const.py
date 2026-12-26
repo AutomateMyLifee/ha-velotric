@@ -28,7 +28,7 @@ DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
 DEFAULT_BATTERY_DATA_SOURCE = "reported"
 DEFAULT_CHARGE_CURRENT_A = 2.17  # bike-reported max (2170 mA); overwritten from frame on setup/first poll
 DEFAULT_SET_TIME = True  # Set bike time from HA on connection (verified)
-DEFAULT_LOG_RAW_FRAMES = False  # Log raw BLE frames (TX/RX) at INFO level
+DEFAULT_LOG_RAW_FRAMES = False  # Log raw BLE frames (TX/RX) at WARNING level
 
 # Charge-time model — recalibrated 2026-12-23 to the top-end capture
 # (captures/charge_curve_2.csv, 87%->100%, 63.2 min); R_cc from the cold
@@ -477,27 +477,6 @@ SENSOR_TYPES = {
         "device_class": "temperature",
         "entity_category": "diagnostic",
     },
-    "cell_temp_1": {
-        "name": "Cell Temperature 1",
-        "unit": "°F",
-        "icon": "mdi:thermometer",
-        "device_class": "temperature",
-        "entity_category": "diagnostic",
-    },
-    "cell_temp_2": {
-        "name": "Cell Temperature 2",
-        "unit": "°F",
-        "icon": "mdi:thermometer",
-        "device_class": "temperature",
-        "entity_category": "diagnostic",
-    },
-    "cell_temp_3": {
-        "name": "Cell Temperature 3",
-        "unit": "°F",
-        "icon": "mdi:thermometer",
-        "device_class": "temperature",
-        "entity_category": "diagnostic",
-    },
     "mos_temp": {
         "name": "MOS Temperature",
         "unit": "°F",
@@ -564,11 +543,12 @@ SENSOR_TYPES = {
         "icon": "mdi:alert-outline",
         "entity_category": "diagnostic",
     },
-    # v0.5.0: decoded error message + range estimate
+    # v0.4.5: decoded error message + range estimate
     "error_message": {
         "name": "System Error Message",
         "icon": "mdi:alert-circle-check",
         "entity_category": "diagnostic",
+        "state_class": "none",
     },
     "range": {
         "name": "Estimated Range",
