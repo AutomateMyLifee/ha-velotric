@@ -368,7 +368,7 @@ SENSOR_TYPES = {
     "battery_temp": {
         "name": "Battery Temperature",
         "unit": "°C",
-        "icon": "mdi:battery-thermometer",
+        "icon": "mdi:thermometer",
         "device_class": "temperature",
         "entity_category": "diagnostic",
     },
@@ -398,12 +398,6 @@ SENSOR_TYPES = {
         "unit": "°F",
         "icon": "mdi:thermometer",
         "device_class": "temperature",
-        "entity_category": "diagnostic",
-    },
-    "remaining_capacity": {
-        "name": "Remaining Capacity",
-        "unit": "mAh",
-        "icon": "mdi:battery-medium",
         "entity_category": "diagnostic",
     },
     "battery_health": {

@@ -112,7 +112,6 @@ async def async_setup_entry(
         "cell_temp_2",
         "cell_temp_3",
         "mos_temp",
-        "remaining_capacity",
         "battery_health",
         "battery_charge_cycles",
         "charge_time_remaining",
@@ -428,8 +427,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "cell_temp_3_f", None)
         elif key == "mos_temp":
             return _safe_get(data, "mos_temp_f", None)
-        elif key == "remaining_capacity":
-            return _safe_get(data, "remaining_capacity_mah", None)
         elif key == "battery_health":
             return _safe_get(data, "battery_health_percent", None)
         elif key == "charge_time_remaining":

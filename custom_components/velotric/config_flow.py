@@ -17,20 +17,6 @@ from homeassistant.helpers import selector
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.exceptions import HomeAssistantError
 
-# HA >= 2026.12 serialises config-flow forms from probatio schemas and
-# supports section headings via data_entry_flow.section() (the pattern
-# core integrations such as generic use). Older HA lacks both; fall
-# back to a flat voluptuous schema there.
-try:
-    import probatio
-    from homeassistant.data_entry_flow import section as flow_section
-
-    _HAS_SECTION_API = True
-except ImportError:
-    probatio = None
-    flow_section = None
-    _HAS_SECTION_API = False
-
 from .const import (
     DOMAIN,
     CONF_MAC,
@@ -435,16 +421,13 @@ class VelotricOptionsFlow(OptionsFlow):
     def _build_bike_schema(
         self, entries: dict[int, dict[str, Any]], state: dict[str, Any] | None = None
     ) -> Any:
-        """Build the ride-tuning form with four sections (Ride Tuning /
-        Experience / Throttle Sync / Speed Limits) and slider selectors.
+        """Build the ride-tuning form (flat field list) with slider selectors.
 
-        HA >= 2026.12 serialises config-flow forms from probatio schemas
-        and renders section headings via data_entry_flow.section() --
-        the raw ha-form list this used to return shows up as an error
-        banner with a blank page on those versions. Field labels come
-        from translations (options.step.bike.data). On HA without
-        probatio/section support, fall back to a flat voluptuous schema
-        (same fields, no section headings).
+        Field labels come from translations (options.step.bike.data).
+        An earlier probatio/section experiment (HA >= 2026.12) rendered
+        section headings but showed raw field keys — the translations
+        are not applied to serialized probatio forms — so the form is
+        a flat voluptuous schema on every HA version instead.
         """
         _state: dict[str, Any] = state or {}
 
@@ -512,17 +495,11 @@ class VelotricOptionsFlow(OptionsFlow):
             ("speed_limits", speed_specs),
         ]
 
-        if _HAS_SECTION_API:
-            schema_dict: dict[Any, Any] = {}
-            for sec_name, specs in sections:
-                inner: dict[Any, Any] = {}
-                for fname, fdefault, fsel in specs:
-                    inner[probatio.Optional(fname, default=fdefault)] = fsel
-                schema_dict[probatio.Required(sec_name)] = flow_section(
-                    probatio.Schema(inner), {"collapsed": False}
-                )
-            return probatio.Schema(schema_dict)
-
+        # Flat voluptuous schema on every HA version. The probatio/section
+        # path (HA >= 2026.12) rendered field labels as raw keys — the
+        # options.step.bike.data translations are not applied to serialized
+        # probatio forms — so section headings were traded for readable
+        # labels ("Trail Max Torque (%)" instead of "trail_max_torque").
         flat: dict[Any, Any] = {}
         for _sec_name, specs in sections:
             for fname, fdefault, fsel in specs:
