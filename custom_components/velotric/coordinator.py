@@ -20,7 +20,7 @@ from .const import (
     CONF_SET_TIME, DEFAULT_SET_TIME,
     CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES,
     AUTH_FRAMES_BASE, AUTH_FRAMES_EXTRA, QUERY_FRAMES, build_auth_frame_time_set, build_frame,
-    build_auth_challenge_frame,
+    build_auth_challenge_frame, SETTING_ITEM_PULSE_MODE,
 )
 from .ble_client import (
     VelotricBLEClient, VelotricFrame,
@@ -75,6 +75,10 @@ class VelotricCoordinator(DataUpdateCoordinator):
         # v0.4.0: trip-meter baseline (odometer at first status fix of a
         # session) and raw-frame logging toggle mirror
         self._trip_base_odometer = None
+        # v0.5.0: Pulse Mode has no identified readback byte in the 0x71
+        # status frame, so the switch state is optimistic (last value we
+        # successfully wrote to the bike; the a6 echo confirms delivery).
+        self._pulse_mode_optimistic: Optional[bool] = None
         self.log_raw_frames = False
         self._firmware_data: Dict[str, Any] = {}
         self._last_status_data: Dict[str, Any] = {}
@@ -770,6 +774,8 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "speed_class2_throttle_kmh": status.get('speed_class2_throttle_kmh') if status else None,
             "speed_class3_pedal_kmh": status.get('speed_class3_pedal_kmh') if status else None,
             "brightness_level": status.get('brightness_level') if status else None,
+            "range_km": status.get('range_km') if status else None,
+            "pulse_mode": self._pulse_mode_optimistic,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": battery.get('pack_voltage', 0) if battery else 0,
@@ -900,6 +906,8 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "speed_class2_throttle_kmh": None,
             "speed_class3_pedal_kmh": None,
             "brightness_level": None,
+            "range_km": (self._last_status_data or {}).get("range_km"),
+            "pulse_mode": self._pulse_mode_optimistic,
             "ride_tuning": list(self._ride_tuning_data),
             "battery_estimated": 0,
             "pack_voltage": 0,
@@ -1035,6 +1043,36 @@ class VelotricCoordinator(DataUpdateCoordinator):
     async def async_set_throttle_sync_cadence(self, on: bool) -> bool:
         """Throttle sync cadence mode on/off (item 0x14)."""
         return await self._async_send_control(0x14, 1 if on else 0)
+
+    async def async_set_pulse_mode(self, on: bool) -> bool:
+        """Toggle Pulse Mode via a4 payload 20 00 <1|0>.
+
+        Item id 0x20 from app disassembly (D2BleCommander
+        .sendSettingCommand, pulseModeEnable setter — identical call
+        shape to the class setter's item 0x21, which is capture-verified).
+        No status-frame readback byte is known, so on success the state
+        is remembered optimistically.
+        """
+        ok = await self._async_send_setting(
+            bytes([SETTING_ITEM_PULSE_MODE, 0x00, 1 if on else 0])
+        )
+        if ok:
+            self._pulse_mode_optimistic = bool(on)
+        return ok
+
+    async def async_reset_trip(self) -> bool:
+        """Reset the trip meter (client-side).
+
+        The bike exposes no clear-trip BLE command (the display's own
+        trip is cleared from its menu). HA's Trip Distance is derived
+        from the odometer delta, so resetting = re-baselining to the
+        current odometer.
+        """
+        odometer = (self._last_status_data or {}).get("odometer_km")
+        if odometer is None:
+            return False
+        self._trip_base_odometer = odometer
+        return True
 
     async def async_set_auto_light(self, on: bool) -> bool:
         """Sensing (auto) light on/off via sendSettingCmd(3, value):

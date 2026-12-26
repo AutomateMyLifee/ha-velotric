@@ -87,6 +87,111 @@ ASSIST_LABEL_BY_BYTE = {byte: label for label, byte in ASSIST_MODE_BYTES.items()
 # Ride tuning entry ids by mode name (from 0x81 table)
 RIDE_TUNING_MODES = {"eco": 1, "trail": 3, "sport": 4, "boost": 5}
 
+# Menu-setting item ids for the a4/a6/a7 handshake ([item, sub, value]).
+# 0x01/0x03/0x1A/0x21 are capture-verified; 0x20 (Pulse Mode) is from
+# Android app disassembly: D2BleCommander.sendSettingCommand(item 0x20)
+# in the pulseModeEnable setter — the same call shape the class setter
+# uses for item 0x21. No status-frame readback byte is identified for
+# Pulse yet, so its state is optimistic (last written value).
+SETTING_ITEM_PULSE_MODE = 0x20
+
+# Official Velotric error codes (Zendesk article 20284387185947,
+# "Troubleshooting Error Codes"; includes the Tempo). Keyed by the raw
+# fault/warning byte in hex (0x30 -> "E30"). 0xAF shows as "0XAF" on the
+# display. "EAR" in the source article is a mangled code label mapped
+# here under "AE" (definition text is unambiguous).
+ERROR_CODE_MESSAGES = {
+    0x02: "Display Communication Failure",
+    0x03: "Display Communication Failure with Battery",
+    0x04: "Display and Motor Controller Communication Failure",
+    0x10: "Photosensitive Sensor Abnormality",
+    0x11: "Abnormal 5V Voltage (Display)",
+    0x12: "Excessive Power Supply to Front Light",
+    0x13: "Front Light Power Supply Too Low",
+    0x14: "Open Circuit in Front Light",
+    0x16: "Overcurrent in Front Light",
+    0x17: "Short Circuit in Front Light",
+    0x18: "Display Bluetooth Malfunction",
+    0x20: "Excessive Power Supply to Display",
+    0x21: "Low Power Supply to Display",
+    0x30: "Current Sensor Malfunction",
+    0x31: "MOS Drive Voltage Too High",
+    0x32: "MOS Drive Voltage Too Low",
+    0x33: "MOS Short Circuit",
+    0x34: "Abnormal 5V Voltage (Motor Controller)",
+    0x35: "Throttle Open Circuit",
+    0x36: "Throttle Overcurrent",
+    0x37: "Throttle Ground Wire Protection",
+    0x40: "Overcurrent Protection",
+    0x41: "Throttle Not Reset",
+    0x42: "Anti-flyaway Protection",
+    0x43: "Low Voltage Protection",
+    0x44: "Overvoltage Protection",
+    0x45: "Motor Controller High-Temperature Protection",
+    0x46: "Stall Protection",
+    0x47: "Brake Sensor Abnormal",
+    0x50: "5V Power Supply Overcurrent",
+    0x51: "Motor Hall A Phase Damage",
+    0x52: "Motor Hall B Phase Damage",
+    0x53: "Motor Hall C Phase Damage",
+    0x54: "Motor Phase Line Short Circuit",
+    0x55: "Speed Sensor Malfunction",
+    0x56: "Motor Temperature Sensor Malfunction",
+    0x5A: "Motor Overheating",
+    0x60: "Torque Sensor Open Circuit",
+    0x61: "Torque Sensor Overcurrent",
+    0x62: "Abnormal Output from Torque Sensor",
+    0x63: "Abnormal Cadence Signal",
+    0x64: "Sensor Zero Point Abnormality",
+    0x70: "Tail Light Open Circuit",
+    0x71: "Tail Light Overcurrent",
+    0x73: "Front Light Overvoltage",
+    0x74: "Front Light Undervoltage",
+    0x75: "Front Light Open Circuit",
+    0x76: "Front Light Overcurrent",
+    0x77: "Front Light Short Circuit",
+    0x90: "Battery Hardware Abnormal",
+    0x91: "Battery Hardware Abnormal",
+    0x92: "Battery Hardware Abnormal",
+    0x93: "Battery Hardware Abnormal",
+    0x94: "Battery Hardware Abnormal",
+    0x95: "Battery Hardware Abnormal",
+    0x96: "Battery Hardware Abnormal",
+    0x97: "Battery Hardware Abnormal",
+    0x98: "Battery Hardware Abnormal",
+    0x9A: "Battery Hardware Abnormal",
+    0x9E: "Battery Hardware Abnormal",
+    0x9F: "Battery Hardware Abnormal",
+    0xA0: "Battery Hardware Abnormal",
+    0xA1: "Cell Low Temperature Charging Protection",
+    0xA2: "Cell Low Temperature Discharge Protection",
+    0xA3: "Cell High Temperature Charging Protection",
+    0xA4: "Cell High Temperature Discharge Protection",
+    0xA5: "MOS High Temperature Protection",
+    0xA6: "Overcurrent Protection during Charging",
+    0xA7: "First-level Overcurrent Protection during Discharge",
+    0xA8: "Second-level Overcurrent Protection during Discharge",
+    0xA9: "Discharge Short Circuit Protection",
+    0xAA: "Abnormal Charging Protection of Charger",
+    0xAB: "Loss of DET Present Signal",
+    0xAD: "Battery State of Health (SOH) Abnormal",
+    0xAE: "BUS Voltage Exceeds Standard Value",
+    0xAF: "Battery Water Damage",
+}
+
+
+def format_error_code(code: int) -> str:
+    """Format a raw fault/warning byte the way the bike display does.
+
+    0xAF renders as "0XAF" (per the official error table); every other
+    code renders as "E" + two uppercase hex digits.
+    """
+    if code == 0:
+        return "OK"
+    if code == 0xAF:
+        return "0XAF"
+    return f"E{code:02X}"
+
 # Query sub-commands
 QUERY_BATTERY = 0x02
 QUERY_RIDING = 0x01
@@ -457,6 +562,19 @@ SENSOR_TYPES = {
         "name": "System Warning Code",
         "unit": "raw",
         "icon": "mdi:alert-outline",
+        "entity_category": "diagnostic",
+    },
+    # v0.5.0: decoded error message + range estimate
+    "error_message": {
+        "name": "System Error Message",
+        "icon": "mdi:alert-circle-check",
+        "entity_category": "diagnostic",
+    },
+    "range": {
+        "name": "Estimated Range",
+        "unit": "km",
+        "icon": "mdi:map-marker-distance",
+        "device_class": "distance",
         "entity_category": "diagnostic",
     },
 }

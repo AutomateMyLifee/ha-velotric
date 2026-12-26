@@ -589,6 +589,11 @@ def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
         result['soc_actual'] = soc if 0 <= soc <= 100 else None
         result['odometer_km'] = round(int.from_bytes(data[20:24], 'big') / 10.0, 1)
         result['assist_mode'] = data[0]
+        # Estimated range for the CURRENT assist mode (BE u16 km,
+        # data[1:3]); 65535 = no estimate. The bike only reports range
+        # for the active mode — it updates after an assist change.
+        range_raw = int.from_bytes(data[1:3], 'big')
+        result['range_km'] = range_raw if 0 < range_raw < 0xFFFF else None
         result['timeout_minutes'] = data[12]
         result['speed_limit_kmh'] = data[13]
         cls = data[59] if len(data) > 59 else None

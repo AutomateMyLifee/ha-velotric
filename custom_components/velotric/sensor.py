@@ -34,6 +34,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import (
     DOMAIN,
     SENSOR_TYPES,
+    ERROR_CODE_MESSAGES,
+    format_error_code,
     CONF_BATTERY_DATA_SOURCE,
     CONF_CHARGE_CURRENT_A,
     DEFAULT_CHARGE_CURRENT_A,
@@ -121,6 +123,9 @@ async def async_setup_entry(
         "speed",
         "fault_code",
         "warning_code",
+        # v0.5.0
+        "error_message",
+        "range",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -451,11 +456,38 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "system_fault_code", None)
         elif key == "warning_code":
             return _safe_get(data, "system_warning_code", None)
+        elif key == "range":
+            return _safe_get(data, "range_km", None)
+        elif key == "error_message":
+            return self._error_message(data)
         elif key == "charge_time_to_full":
             return self._calculate_charge_time()
         elif key == "charge_time_complete":
             return self._calculate_charge_complete()
         return None
+
+    @staticmethod
+    def _error_message(data: Optional[Dict[str, Any]]) -> Optional[str]:
+        """Decode fault + warning bytes into human-readable messages.
+
+        Uses the official Velotric error-code table (see
+        ``const.ERROR_CODE_MESSAGES``). Faults take precedence; when
+        only a warning is set it is shown with a "Warning:" prefix.
+        """
+        fault = _safe_get(data, "system_fault_code", 0)
+        warning = _safe_get(data, "system_warning_code", 0)
+        if fault is None and warning is None:
+            return None
+        if fault:
+            message = ERROR_CODE_MESSAGES.get(fault)
+            code = format_error_code(fault)
+            return f"{code}: {message}" if message else f"{code}: unknown error"
+        if warning:
+            message = ERROR_CODE_MESSAGES.get(warning)
+            code = format_error_code(warning)
+            text = f"{code}: {message}" if message else f"{code}: unknown warning"
+            return f"Warning {text}"
+        return "OK"
 
     def _calculate_charge_time(self) -> Optional[float]:
         """Calculate estimated time to 100% charge.
