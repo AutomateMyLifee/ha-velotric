@@ -11,11 +11,7 @@ CONF_MAC = "mac"
 CONF_QR_CODE = "qr_code"
 CONF_POLL_INTERVAL = "poll_interval"
 CONF_VOLTAGE_SCALING = "voltage_scaling"
-CONF_CHARGING_CURVE = "charging_curve"
-CONF_IDLE_CURVE = "idle_curve"
-CONF_CURVE_PRESET = "curve_preset"
 CONF_OFFLINE_TIMEOUT = "offline_timeout"
-CONF_BATTERY_DATA_SOURCE = "battery_data_source"
 CONF_CHARGE_CURRENT_A = "charge_current_a"
 CONF_SET_TIME = "set_time"
 CONF_LOG_RAW_FRAMES = "log_raw_frames"
@@ -23,9 +19,7 @@ CONF_LOG_RAW_FRAMES = "log_raw_frames"
 # Defaults
 DEFAULT_POLL_INTERVAL = 60  # 1 minute
 DEFAULT_VOLTAGE_SCALING = 1.0
-DEFAULT_CURVE_PRESET = "velotric_default"
 DEFAULT_OFFLINE_TIMEOUT = 300  # 5 minutes
-DEFAULT_BATTERY_DATA_SOURCE = "reported"
 DEFAULT_CHARGE_CURRENT_A = 2.17  # bike-reported max (2170 mA); overwritten from frame on setup/first poll
 DEFAULT_SET_TIME = True  # Set bike time from HA on connection (verified)
 DEFAULT_LOG_RAW_FRAMES = False  # Log raw BLE frames (TX/RX) at WARNING level
@@ -321,70 +315,12 @@ QUERY_FRAMES["ride_tuning"] = build_frame(CMD_RIDE_TUNING, bytes([0x00]))
 QUERY_FRAMES["riding_stream_start"] = build_frame(CMD_RIDING_STREAM, bytes([0x01]))
 QUERY_FRAMES["riding_stream_stop"] = build_frame(CMD_RIDING_STREAM, bytes([0x00]))
 
-# Battery chemistry: 10S Li-ion NMC (36V nominal, 10.14Ah, 374Wh)
-# Per-cell voltage vs SOC reference (room temp, 25C):
-#   100%: ~4.10V | 90%: 4.06V | 80%: 3.98V | 70%: 3.92V | 60%: 3.87V
-#   50%: 3.82V | 40%: 3.79V | 30%: 3.77V | 20%: 3.74V | 10%: 3.68V | 5%: 3.60V
-# Pack-level: 100%=42.0V | 75%=39.5V | 50%=38.2V | 25%=37.5V | 0%=30.0V
-# Cold temperature effects: higher IR lowers voltage ~+5% at 0°C vs 25°C;
-#   charging voltage is elevated ~+5-8mV per cell. Curves below are adjusted
-#   for the user's ~cold-weather readings (evidenced in soc_capture files).
-#   Note: temp coefficient is nonlinear; these curves are approximations.
-
-# Charging curve - voltage elevated during charge, adjusted for cold temp
-DEFAULT_CHARGING_CURVE = [
-    [4.20, 100], [4.18, 98], [4.16, 95], [4.14, 93], [4.12, 90],
-    [4.10, 88], [4.08, 85], [4.06, 82], [4.04, 79], [4.02, 76],
-    [4.00, 73], [3.98, 70], [3.96, 66], [3.94, 62], [3.92, 58],
-    [3.90, 54], [3.88, 50], [3.86, 47], [3.84, 44], [3.82, 41],
-    [3.80, 38], [3.78, 35], [3.76, 32], [3.74, 28], [3.72, 25],
-    [3.70, 22], [3.68, 19], [3.66, 16], [3.64, 13], [3.62, 10],
-    [3.60, 7], [3.58, 5], [3.54, 3], [3.50, 2],
-]
-
-# Idle curve (lower voltage for same SOC) - adjusted for cold
-DEFAULT_IDLE_CURVE = [
-    [4.15, 100], [4.12, 98], [4.10, 96], [4.08, 80],
-    [4.06, 76], [4.03, 72], [4.00, 68],
-    [3.98, 64], [3.95, 60], [3.92, 56], [3.89, 52], [3.86, 48],
-    [3.82, 44], [3.79, 40], [3.75, 36], [3.72, 32], [3.68, 28],
-    [3.64, 24], [3.60, 20], [3.55, 16], [3.50, 12], [3.45, 8],
-    [3.40, 5], [3.35, 3], [3.30, 1],
-]
-
-# Curve presets for different bike models
-CURVE_PRESETS = {
-    "velotric_default": {
-        "name": "Tempo Voltage Curve",
-        "charging": DEFAULT_CHARGING_CURVE,
-        "idle": DEFAULT_IDLE_CURVE,
-    },
-}
-
-# Battery data source options
-BATTERY_DATA_SOURCES = {
-    "curve": "Tempo Voltage Curve",
-    "reported": "Reported Battery Level",
-}
-
 # Sensor names - SINGLE DEFINITION
 SENSOR_TYPES = {
     "battery": {
         "name": "Battery",
         "unit": "%",
         "icon": "mdi:battery",
-        "device_class": "battery",
-    },
-    "battery_estimated": {
-        "name": "Battery Level (Estimated)",
-        "unit": "%",
-        "icon": "mdi:battery",
-        "device_class": "battery",
-    },
-    "battery_reported": {
-        "name": "Battery Level (Reported)",
-        "unit": "%",
-        "icon": "mdi:battery-outline",
         "device_class": "battery",
     },
     "pack_voltage": {

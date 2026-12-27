@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Allmänna inställningar",
-        "description": "Konfigurera pollingsintervall, batteridatakälla, spänningskurvor och offline-timeout.",
+        "description": "Konfigurera pollingsintervall, offline-timeout, laddström och felsökningsalternativ.",
         "data": {
           "poll_interval": "Pollingsintervall (sekunder)",
-          "battery_data_source": "Källa för batteridata",
-          "curve_preset": "Förinställning för spänningskurva",
-          "charging_curve": "Anpassad laddkurva (JSON)",
-          "idle_curve": "Anpassad tomgångskurva (JSON)",
           "offline_timeout": "Offline timeout (sekunder)",
           "charge_current_a": "Laddström (ampere)",
-          "set_time": "Ange cykelklockan till Home Assistant-tid",
-          "calibrate": "Kalibrera vid nuvarande SOC"
-        }
-      },
-      "calibrate": {
-        "title": "Kalibrera spänningskurva",
-        "description": "Ange den SOC som visas på cykelns display/app. Kurvorna justeras automatiskt så att de matchar den aktuella cellspänningen.",
-        "data": {
-          "observed_soc": "Observerad SOC från cykelns display (%)",
-          "avg_cell_voltage": "Aktuell medelcellspänning (V)",
-          "is_charging": "Laddar för närvarande"
+          "set_time": "Ange cykelklockan till Home Assistant-tid"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Ange giltig JSON.",
-      "calibration_failed": "Kalibrering misslyckades. Se loggarna för detaljer.",
       "bike_offline": "Cykeln är offline. Slå på cykeln, vänta på anslutning och försök igen."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Tempo-spänningskurva",
-        "reported": "Rapporterad batterinivå"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Tempo-spänningskurva"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Batteri",

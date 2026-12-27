@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Algemene instellingen",
-        "description": "Configureer poll-interval, bron van batterijgegevens, spanningscurven en offlinetime-out.",
+        "description": "Configureer poll-interval, offlinetime-out, laadstroom en debugopties.",
         "data": {
           "poll_interval": "Poll-interval (seconden)",
-          "battery_data_source": "Bron van batterijgegevens",
-          "curve_preset": "Voorinstelling spanningscurve",
-          "charging_curve": "Aangepaste laadcurve (JSON)",
-          "idle_curve": "Aangepaste inactieve curve (JSON)",
           "offline_timeout": "Offlinetime-out (seconden)",
           "charge_current_a": "Laadstroom (ampère)",
-          "set_time": "Fietsklok instellen op Home Assistant-tijd",
-          "calibrate": "Kalibreren bij huidige SOC"
-        }
-      },
-      "calibrate": {
-        "title": "Spanningscurve kalibreren",
-        "description": "Voer de SOC in die op het display van je fiets/app wordt weergegeven. De curven passen zich automatisch aan de huidige celspanning aan.",
-        "data": {
-          "observed_soc": "Genoteerde SOC van fietsdisplay (%)",
-          "avg_cell_voltage": "Huidige gemiddelde celspanning (V)",
-          "is_charging": "Momenteel aan het laden"
+          "set_time": "Fietsklok instellen op Home Assistant-tijd"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Voer geldige JSON in.",
-      "calibration_failed": "Kalibratie mislukt. Controleer logboeken voor details.",
       "bike_offline": "Fiets is offline. Zet de fiets aan, wacht tot deze verbonden is en probeer het opnieuw."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Tempo-spanningscurve",
-        "reported": "Gerapporteerd batterijniveau"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Tempo-spanningscurve"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Batterij",

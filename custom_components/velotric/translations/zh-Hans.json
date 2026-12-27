@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "常规设置",
-        "description": "配置轮询间隔、电池数据源、电压曲线和离线超时。",
+        "description": "配置轮询间隔、离线超时、充电电流和调试选项。",
         "data": {
           "poll_interval": "轮询间隔（秒）",
-          "battery_data_source": "电池数据源",
-          "curve_preset": "电压曲线预设",
-          "charging_curve": "自定义充电曲线（JSON）",
-          "idle_curve": "自定义待机曲线（JSON）",
           "offline_timeout": "离线超时（秒）",
           "charge_current_a": "充电电流（安培）",
-          "set_time": "将自行车时钟设置为 Home Assistant 时间",
-          "calibrate": "按当前 SOC 校准"
-        }
-      },
-      "calibrate": {
-        "title": "校准电压曲线",
-        "description": "输入自行车显示屏/应用中显示的 SOC。曲线将自动调整以匹配当前电芯电压。",
-        "data": {
-          "observed_soc": "自行车显示屏显示的 SOC（%）",
-          "avg_cell_voltage": "当前平均电芯电压（V）",
-          "is_charging": "当前正在充电"
+          "set_time": "将自行车时钟设置为 Home Assistant 时间"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "请输入有效的 JSON。",
-      "calibration_failed": "校准失败。请查看日志了解详情。",
       "bike_offline": "自行车离线。请打开自行车电源，等待其连接，然后重试。"
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Tempo 电压曲线",
-        "reported": "报告的电池电量"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Tempo 电压曲线"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "电池",

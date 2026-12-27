@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Paramètres généraux",
-        "description": "Configurer l'intervalle d'interrogation, la source des données de batterie, les courbes de tension et le délai hors ligne.",
+        "description": "Configurer l'intervalle d'interrogation, le délai hors ligne, le courant de charge et les options de débogage.",
         "data": {
           "poll_interval": "Intervalle d'interrogation (secondes)",
-          "battery_data_source": "Source des données de batterie",
-          "curve_preset": "Préréglage de la courbe de tension",
-          "charging_curve": "Courbe de charge personnalisée (JSON)",
-          "idle_curve": "Courbe d'inactivité personnalisée (JSON)",
           "offline_timeout": "Délai hors ligne (secondes)",
           "charge_current_a": "Courant de charge (ampères)",
-          "set_time": "Définir l'horloge du vélo sur l'heure Home Assistant",
-          "calibrate": "Étalonner au SOC actuel"
-        }
-      },
-      "calibrate": {
-        "title": "Étalonner la courbe de tension",
-        "description": "Saisissez le SOC affiché sur l'écran ou l'application de votre vélo. Les courbes s'ajusteront automatiquement pour correspondre à la tension actuelle des cellules.",
-        "data": {
-          "observed_soc": "SOC observé depuis l'écran du vélo (%)",
-          "avg_cell_voltage": "Tension moyenne des cellules actuelle (V)",
-          "is_charging": "En cours de charge"
+          "set_time": "Définir l'horloge du vélo sur l'heure Home Assistant"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Saisissez un JSON valide.",
-      "calibration_failed": "Échec de l'étalonnage. Consultez les journaux pour plus de détails.",
       "bike_offline": "Le vélo est hors ligne. Allumez le vélo, attendez sa connexion et réessayez."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Courbe de tension Tempo",
-        "reported": "Niveau de batterie indiqué"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Courbe de tension Tempo"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Batterie",

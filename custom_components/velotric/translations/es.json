@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Configuración general",
-        "description": "Configura el intervalo de sondeo, la fuente de datos de la batería, las curvas de voltaje y el tiempo de espera sin conexión.",
+        "description": "Configura el intervalo de sondeo, el tiempo de espera sin conexión, la corriente de carga y las opciones de depuración.",
         "data": {
           "poll_interval": "Intervalo de sondeo (segundos)",
-          "battery_data_source": "Fuente de datos de la batería",
-          "curve_preset": "Preajuste de la curva de voltaje",
-          "charging_curve": "Curva de carga personalizada (JSON)",
-          "idle_curve": "Curva de inactividad personalizada (JSON)",
           "offline_timeout": "Tiempo de espera sin conexión (segundos)",
           "charge_current_a": "Corriente de carga (amperios)",
-          "set_time": "Establecer el reloj de la bici con la hora de Home Assistant",
-          "calibrate": "Calibrar con el SOC actual"
-        }
-      },
-      "calibrate": {
-        "title": "Calibrar curva de voltaje",
-        "description": "Introduce el SOC que se muestra en la pantalla o la app de tu bici. Las curvas se ajustarán automáticamente para coincidir con el voltaje actual de las celdas.",
-        "data": {
-          "observed_soc": "SOC observado en la pantalla de la bici (%)",
-          "avg_cell_voltage": "Voltaje promedio de celdas actual (V)",
-          "is_charging": "Cargando actualmente"
+          "set_time": "Establecer el reloj de la bici con la hora de Home Assistant"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Introduce un JSON válido.",
-      "calibration_failed": "Error de calibración. Consulta los registros para más detalles.",
       "bike_offline": "La bici está sin conexión. Enciende la bici, espera a que se conecte e inténtalo de nuevo."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Curva de voltaje Tempo",
-        "reported": "Nivel de batería reportado"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Curva de voltaje Tempo"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Batería",

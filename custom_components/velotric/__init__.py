@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
 
-from .const import DOMAIN, CONF_SET_TIME, CONF_BATTERY_DATA_SOURCE
+from .const import DOMAIN, CONF_SET_TIME
 from .coordinator import VelotricCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,9 +25,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.version < 3:
         options = dict(entry.options)
         # Fill in v2->v3 defaults only; never overwrite an explicit
-        # user choice (e.g. time-sync disabled or curve-based SOC source)
+        # user choice (e.g. time-sync disabled)
         options.setdefault(CONF_SET_TIME, True)
-        options.setdefault(CONF_BATTERY_DATA_SOURCE, "reported")
         hass.config_entries.async_update_entry(entry, options=options, version=3)
     return True
 

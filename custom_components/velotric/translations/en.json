@@ -27,27 +27,13 @@
       },
       "general": {
         "title": "General Settings",
-        "description": "Configure polling interval, battery data source, voltage curves, and offline timeout.",
+        "description": "Set polling interval, offline timeout, charge current, and debugging options.",
         "data": {
           "poll_interval": "Poll Interval (seconds)",
-          "battery_data_source": "Battery Data Source",
-          "curve_preset": "Voltage Curve Preset",
-          "charging_curve": "Custom Charging Curve (JSON)",
-          "idle_curve": "Custom Idle Curve (JSON)",
           "offline_timeout": "Offline Timeout (seconds)",
           "charge_current_a": "Charge Current (Amps)",
           "set_time": "Set bike clock to Home Assistant time",
-          "calibrate": "Calibrate at Current SOC",
           "log_raw_frames": "Log raw BLE frames (TX/RX) at WARNING level"
-        }
-      },
-      "calibrate": {
-        "title": "Calibrate Voltage Curve",
-        "description": "Enter the SOC shown on your bike display/app. The curves will auto-adjust to match the current cell voltage.",
-        "data": {
-          "observed_soc": "Observed SOC from Bike Display (%)",
-          "avg_cell_voltage": "Current Avg Cell Voltage (V)",
-          "is_charging": "Currently Charging"
         }
       },
       "bike": {
@@ -83,23 +69,10 @@
       }
     },
     "error": {
-      "invalid_json": "Enter valid JSON.",
-      "calibration_failed": "Calibration failed. Check logs for details.",
       "bike_offline": "Bike is offline. Turn the bike on, wait for it to connect, and try again."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Tempo Voltage Curve",
-        "reported": "Reported Battery Level"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Tempo Voltage Curve"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Battery",

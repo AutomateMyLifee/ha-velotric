@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Configurações gerais",
-        "description": "Configure o intervalo de consulta, a fonte de dados da bateria, as curvas de tensão e o tempo limite offline.",
+        "description": "Configure o intervalo de consulta, o tempo limite offline, a corrente de carga e as opções de depuração.",
         "data": {
           "poll_interval": "Intervalo de consulta (segundos)",
-          "battery_data_source": "Fonte de dados da bateria",
-          "curve_preset": "Predefinição da curva de tensão",
-          "charging_curve": "Curva de carga personalizada (JSON)",
-          "idle_curve": "Curva de inatividade personalizada (JSON)",
           "offline_timeout": "Tempo limite offline (segundos)",
           "charge_current_a": "Corrente de carga (amperes)",
-          "set_time": "Definir o relógio da bicicleta para o horário do Home Assistant",
-          "calibrate": "Calibrar no SOC atual"
-        }
-      },
-      "calibrate": {
-        "title": "Calibrar curva de tensão",
-        "description": "Digite o SOC mostrado no display ou no app da bicicleta. As curvas se ajustarão automaticamente para corresponder à tensão atual das células.",
-        "data": {
-          "observed_soc": "SOC observado no display da bicicleta (%)",
-          "avg_cell_voltage": "Tensão média atual das células (V)",
-          "is_charging": "Carregando no momento"
+          "set_time": "Definir o relógio da bicicleta para o horário do Home Assistant"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Digite um JSON válido.",
-      "calibration_failed": "Falha na calibração. Verifique os logs para mais detalhes.",
       "bike_offline": "A bicicleta está offline. Ligue a bicicleta, aguarde a conexão e tente novamente."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Curva de tensão Tempo",
-        "reported": "Nível de bateria reportado"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Curva de tensão Tempo"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Bateria",

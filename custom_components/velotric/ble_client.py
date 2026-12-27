@@ -385,34 +385,6 @@ class VelotricBLEClient:
                 break
 
 
-# Voltage curves (fallback defaults, overridden by coordinator options)
-CHARGING_CURVE = [
-    (4.20, 100), (4.18, 98), (4.15, 95), (4.12, 93), (4.10, 90),
-    (4.08, 87), (4.05, 83), (4.02, 78), (4.00, 74), (3.98, 70),
-    (3.95, 66), (3.92, 62), (3.90, 58), (3.88, 54), (3.85, 48),
-    (3.82, 44), (3.80, 40), (3.78, 36), (3.75, 32), (3.72, 27),
-    (3.70, 22), (3.68, 18), (3.65, 14), (3.62, 10), (3.60, 7),
-    (3.58, 5), (3.55, 3), (3.50, 2),
-]
-
-RESTING_CURVE = [
-    (4.15, 100), (4.12, 97), (4.10, 93), (4.07, 89), (4.04, 85),
-    (4.00, 78), (3.97, 74), (3.94, 70), (3.91, 66), (3.88, 61),
-    (3.85, 56), (3.82, 50), (3.80, 45), (3.78, 41), (3.75, 35),
-    (3.72, 30), (3.70, 25), (3.68, 21), (3.65, 17), (3.62, 13),
-    (3.60, 10), (3.58, 7), (3.55, 5), (3.50, 3), (3.45, 1),
-]
-
-
-def estimate_soc_from_voltage(avg_cell_v: float, is_charging: bool) -> int:
-    """Estimate SOC from average cell voltage using calibrated curves."""
-    curve = CHARGING_CURVE if is_charging else RESTING_CURVE
-    for voltage, soc in curve:
-        if avg_cell_v >= voltage:
-            return soc
-    return 1
-
-
 def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
     """Parse battery telemetry from CMD 0x73 response."""
     if frame.cmd != 0x73:
@@ -495,11 +467,6 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
                         result['valid_battery_reading'] = False
                 else:
                     result['valid_battery_reading'] = False
-
-                # Only estimate SOC when the reading is valid
-                if result.get('valid_battery_reading'):
-                    result['soc_percent_estimated_resting'] = estimate_soc_from_voltage(avg_cell_v, False)
-                    result['soc_percent_estimated_charging'] = estimate_soc_from_voltage(avg_cell_v, True)
 
         # v0.4.0: additional fields from ble_frames.md lines 134-143
         if len(data) >= 10:

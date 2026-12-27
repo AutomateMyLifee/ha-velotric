@@ -37,7 +37,6 @@ from .const import (
     SENSOR_TYPES,
     ERROR_CODE_MESSAGES,
     format_error_code,
-    CONF_BATTERY_DATA_SOURCE,
     CONF_CHARGE_CURRENT_A,
     DEFAULT_CHARGE_CURRENT_A,
     CHARGE_MODEL_CC_RATE_PER_H,
@@ -143,7 +142,7 @@ async def async_setup_entry(
 
 
 class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
-    """Main battery sensor - uses selected data source (curve or reported)."""
+    """Main battery sensor - bike-reported SOC from the 0x71 status frame."""
 
     def __init__(self, coordinator: "VelotricCoordinator"):
         super().__init__(coordinator)
@@ -174,19 +173,9 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         if data is None:
             return None
 
-        # Get the selected battery data source from config entry
-        battery_source = self.coordinator.entry.options.get("battery_data_source", "curve")
-
-        if battery_source == "reported":
-            # Use the bike's actual reported SOC (0x71 status frame).
-            # Unknown (None) until a status frame has been received.
-            return _safe_get(self.coordinator.data, "battery_soc_actual")
-        else:
-            # Use estimated from voltage curve (default)
-            return self.coordinator._estimate_soc(
-                _safe_get(self.coordinator.data, "avg_cell_voltage", 0),
-                _safe_get(self.coordinator.data, "is_charging", False)
-            )
+        # Bike-reported SOC (0x71 status frame). Unknown (None) until a
+        # status frame has been received.
+        return _safe_get(self.coordinator.data, "battery_soc_actual")
 
     @property
     def icon(self) -> str:
@@ -236,19 +225,9 @@ class VelotricBatterySensor(CoordinatorEntity, SensorEntity):
         if data is None:
             return attrs
 
-        battery_source = self.coordinator.entry.options.get("battery_data_source", "curve")
-        attrs["data_source"] = "Reported" if battery_source == "reported" else "Voltage Curve"
-
-        # Always expose both values for comparison: reported = bike's own
-        # SOC from the status frame, estimated = voltage-curve estimate.
         actual_soc = _safe_get(data, "battery_soc_actual")
         if actual_soc is not None:
             attrs["reported_soc"] = actual_soc
-        avg_v = _safe_get(data, "avg_cell_voltage", 0)
-        if avg_v is not None and 2.0 <= avg_v <= 5.0:
-            attrs["estimated_soc"] = self.coordinator._estimate_soc(
-                avg_v, _safe_get(data, "is_charging", False)
-            )
 
         return attrs
 
@@ -323,7 +302,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         sensor_type = SENSOR_TYPES.get(sensor_key, {})
         if sensor_type.get("entity_category") == "diagnostic":
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "battery_estimated", "battery_reported", "pack_voltage", "avg_cell_voltage", "speed_limit", "controller_temp"):
+        elif sensor_key in ("delta_voltage", "charge_current_raw", "trip_distance", "pack_voltage", "avg_cell_voltage", "speed_limit", "controller_temp"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
         # Set units
@@ -388,18 +367,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return None
         key = self._sensor_key
 
-        if key == "battery_estimated":
-            # Only estimate when reading is valid
-            if self.coordinator.data.get("valid_battery_reading"):
-                return self.coordinator._estimate_soc(
-                    _safe_get(data, "avg_cell_voltage", 0),
-                    _safe_get(data, "is_charging", False)
-                )
-            # Invalid reading: fall back to reported SOC
-            return _safe_get(data, "battery_reported", 0)
-        elif key == "battery_reported":
-            return _safe_get(data, "battery_reported", 0)
-        elif key == "pack_voltage":
+        if key == "pack_voltage":
             pack_v = _safe_get(data, "pack_voltage_scaled", 0)
             if pack_v is None or not (20.0 <= pack_v <= 50.0):
                 return None
@@ -529,14 +497,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         if data is None:
             return None
 
-        # Mirror the Battery entity's selected data source
-        battery_source = self.coordinator.entry.options.get("battery_data_source", "curve")
-        actual_soc = _safe_get(data, "battery_soc_actual")
-        estimated_soc = _safe_get(data, "battery_estimated")
-        if battery_source == "reported":
-            current_soc = actual_soc if actual_soc is not None else estimated_soc
-        else:
-            current_soc = estimated_soc if estimated_soc else actual_soc
+        current_soc = _safe_get(data, "battery_soc_actual")
         if current_soc is None:
             return None
         if current_soc >= 100:
@@ -582,14 +543,7 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             attrs["cell_temp_3_f"] = _safe_get(data, "cell_temp_3_f", None)
             attrs["bus_reported_c"] = _safe_get(data, "battery_temp_c", None)
 
-        if self._sensor_key == "battery_estimated":
-            cell_voltages = _safe_get(data, "cell_voltages_scaled", [])
-            attrs["cell_voltages"] = [_round_3dp(v) for v in cell_voltages]
-            # Individual cell voltages as separate attributes
-            for i, v in enumerate(cell_voltages):
-                attrs[f"cell_{i+1}_voltage"] = _round_3dp(v)
-
-        elif self._sensor_key == "pack_voltage":
+        if self._sensor_key == "pack_voltage":
             cell_voltages = _safe_get(data, "cell_voltages_scaled", [])
             attrs["cell_voltages"] = [_round_3dp(v) for v in cell_voltages]
             # Individual cell voltages as separate attributes
@@ -600,9 +554,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 attrs["avg_cell_voltage"] = _round_3dp(avg_cell_v)
             if cell_voltages:
                 attrs["delta_voltage"] = _round_2dp(_safe_get(data, "delta_voltage_scaled", 0) * 1000)
-
-        elif self._sensor_key == "battery_reported":
-            return attrs
 
         return attrs
 

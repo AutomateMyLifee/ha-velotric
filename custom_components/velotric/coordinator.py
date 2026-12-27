@@ -13,9 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import (
     DOMAIN, DEFAULT_POLL_INTERVAL, DEFAULT_VOLTAGE_SCALING,
-    DEFAULT_CHARGING_CURVE, DEFAULT_IDLE_CURVE, CURVE_PRESETS, DEFAULT_CURVE_PRESET,
     CONF_POLL_INTERVAL, CONF_VOLTAGE_SCALING,
-    CONF_CHARGING_CURVE, CONF_IDLE_CURVE, CONF_CURVE_PRESET,
     CONF_OFFLINE_TIMEOUT, DEFAULT_OFFLINE_TIMEOUT, CONF_CHARGE_CURRENT_A,
     CONF_SET_TIME, DEFAULT_SET_TIME,
     CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES,
@@ -97,9 +95,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._raw_battery_detail_frame: Optional[str] = None
         self._raw_firmware_frame: Optional[str] = None
         self._raw_status_frame: Optional[str] = None
-        self._charging_curve: List[List[float]] = []
-        self._idle_curve: List[List[float]] = []
-        self._update_curves()
         self._charge_current_persisted: bool = False
         # Bluetooth detection callback
         self._ble_callback_unsub = None
@@ -142,387 +137,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
             BluetoothScanningMode.ACTIVE,
         )
         _LOGGER.debug("Registered Bluetooth callback for %s", self.mac)
-
-    def _update_curves(self):
-        """Update curves from config entry options."""
-        def _coerce_curve(value):
-            """Options may hold curves as JSON strings (options form) or
-            lists (calibration); return the list form or None."""
-            if isinstance(value, str):
-                try:
-                    value = json.loads(value)
-                except (json.JSONDecodeError, TypeError):
-                    return None
-            return value if isinstance(value, list) and value else None
-
-        # Get preset
-        preset = self.entry.options.get(CONF_CURVE_PRESET, DEFAULT_CURVE_PRESET)
-
-        # Check for custom curves
-        custom_charging = _coerce_curve(self.entry.options.get(CONF_CHARGING_CURVE))
-        custom_idle = _coerce_curve(self.entry.options.get(CONF_IDLE_CURVE))
-
-        if custom_charging:
-            self._charging_curve = custom_charging
-        elif preset in CURVE_PRESETS:
-            self._charging_curve = CURVE_PRESETS[preset]["charging"]
-        else:
-            self._charging_curve = DEFAULT_CHARGING_CURVE
-
-        if custom_idle:
-            self._idle_curve = custom_idle
-        elif preset in CURVE_PRESETS:
-            self._idle_curve = CURVE_PRESETS[preset]["idle"]
-        else:
-            self._idle_curve = DEFAULT_IDLE_CURVE
-
-    @property
-    def is_online(self) -> bool:
-        """Return True if bike is considered online (recent successful update within timeout)."""
-        if self._last_successful_update is None:
-            return False
-        import time
-        # Consider offline if no successful update within timeout OR if not connected
-        if not self._connected:
-            return False
-        return (time.time() - self._last_successful_update) < self.offline_timeout
-
-    @property
-    def battery_data(self) -> Dict[str, Any]:
-        """Return last battery data (for per-sensor updates)."""
-        return self._last_battery_data
-
-    @property
-    def riding_data(self) -> Dict[str, Any]:
-        """Return last riding data (for per-sensor updates)."""
-        return self._last_riding_data
-
-    @property
-    def charge_data(self) -> Dict[str, Any]:
-        """Return last charge data (for per-sensor updates)."""
-        return self._last_charge_data
-
-    @property
-    def battery_detail_data(self) -> Dict[str, Any]:
-        """Return last battery detail data (for per-sensor updates)."""
-        return self._last_battery_detail_data
-
-    @property
-    def firmware_data(self) -> Dict[str, Any]:
-        """Return firmware data (for per-sensor updates)."""
-        return self._firmware_data
-
-    @property
-    def status_data(self) -> Dict[str, Any]:
-        """Return last status (0x71 sub04) data."""
-        return self._last_status_data
-
-    @property
-    def ride_tuning_data(self) -> List[Dict[str, Any]]:
-        """Return cached ride-tuning entries (0x81)."""
-        return self._ride_tuning_data
-
-    def _estimate_soc(self, avg_cell_v: float, is_charging: bool) -> int:
-        """Estimate SOC from voltage using configured curves with linear interpolation."""
-        curve = self._charging_curve if is_charging else self._idle_curve
-        
-        if not curve:
-            return 1
-        
-        # If voltage is above highest point, return max SOC
-        if avg_cell_v >= curve[0][0]:
-            return curve[0][1]
-        
-        # If voltage is below lowest point, return min SOC
-        if avg_cell_v <= curve[-1][0]:
-            return curve[-1][1]
-        
-        # Find the two points that surround the voltage
-        # Curve is sorted by voltage descending: [(V_high, SOC_high), (V_low, SOC_low), ...]
-        for i in range(len(curve) - 1):
-            v_high, soc_high = curve[i]
-            v_low, soc_low = curve[i + 1]
-            
-            if v_low <= avg_cell_v <= v_high:
-                # Linear interpolation: soc = soc_low + (soc_high - soc_low) * (v - v_low) / (v_high - v_low)
-                if v_high != v_low:
-                    soc = soc_low + (soc_high - soc_low) * (avg_cell_v - v_low) / (v_high - v_low)
-                    return round(soc)
-                return soc_high
-        
-        return 1
-
-    async def async_update_options(self):
-        """Update coordinator when options change."""
-        old_interval = self.update_interval
-        new_interval = timedelta(
-            seconds=self.entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
-        )
-        if old_interval != new_interval:
-            self.update_interval = new_interval
-            
-        self.voltage_scaling = self.entry.options.get(CONF_VOLTAGE_SCALING, DEFAULT_VOLTAGE_SCALING)
-        self._update_curves()
-        old_log_raw = self.log_raw_frames
-        self.log_raw_frames = self.entry.options.get(
-            CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
-        )
-        if self.ble_client:
-            self.ble_client.log_raw_frames = self.log_raw_frames
-        if old_log_raw != self.log_raw_frames:
-            _LOGGER.info(
-                "Raw BLE frame logging %s",
-                "enabled" if self.log_raw_frames else "disabled",
-            )
-        _LOGGER.debug("Updated curves: charging=%d points, idle=%d points", 
-                     len(self._charging_curve), len(self._idle_curve))
-    
-    async def _async_setup(self) -> bool:
-        """Set up the BLE connection and authentication."""
-        try:
-            # Clean up old client if exists
-            if self.ble_client:
-                try:
-                    await self.ble_client.disconnect()
-                except Exception:
-                    pass
-                self.ble_client = None
-
-            self._connected = False
-
-            # Get custom frames from options if provided
-            custom_auth = self.entry.options.get("auth_frames")
-            custom_query = self.entry.options.get("query_frames")
-
-            if custom_auth:
-                auth_frames = [bytes.fromhex(f) for f in custom_auth]
-            else:
-                # Build auth frames - only set time if option enabled
-                from homeassistant.util import dt as dt_util
-                set_time = self.entry.options.get(CONF_SET_TIME, DEFAULT_SET_TIME)
-                # Frames 1-2: generated codebook challenges (valid for
-                # every D2-series bike; see const.AUTH_DICTS)
-                auth_frames = [
-                    build_auth_challenge_frame(),
-                    build_auth_challenge_frame(),
-                ]
-                if set_time:
-                    now = dt_util.now().replace(tzinfo=None)
-                    frame_2 = build_auth_frame_time_set(now)
-                    _LOGGER.debug("Setting bike time from HA: %s (frame: %s)", now, frame_2.hex())
-                    auth_frames.append(frame_2)
-                else:
-                    # Do not send a time frame at all when sync is disabled;
-                    # sending a default time would reset the bike clock.
-                    _LOGGER.debug("Bike time sync disabled; not sending 0x14 time frame")
-                auth_frames += [
-                    AUTH_FRAMES_BASE[1],  # Frame 3: config 2 (0x18)
-                    AUTH_FRAMES_BASE[2],  # Frame 4: config C (0x82)
-                    # AUTH_FRAMES_BASE[3] (0x19) is a bike->phone response in
-                    # captures, not a frame the app sends; intentionally omitted.
-                ]
-
-            if custom_query:
-                query_frames = {k: bytes.fromhex(v) for k, v in custom_query.items()}
-            else:
-                query_frames = QUERY_FRAMES
-
-            self.ble_client = VelotricBLEClient(
-                self.hass, self.mac,
-                auth_frames=auth_frames,
-                query_frames=query_frames,
-            )
-            self.log_raw_frames = self.entry.options.get(
-                CONF_LOG_RAW_FRAMES, DEFAULT_LOG_RAW_FRAMES
-            )
-            self.ble_client.log_raw_frames = self.log_raw_frames
-            _LOGGER.info(
-                "Raw BLE frame logging %s",
-                "enabled" if self.log_raw_frames else "disabled",
-            )
-
-            if not await self.ble_client.connect():
-                return False
-
-            self._connected = True
-            # v0.4.0: reset trip-meter baseline (trip = odometer delta since
-            # this connection session started)
-            self._trip_base_odometer = None
-
-            # Run auth sequence (base frames: challenge, time, config2, configC, config3)
-            if not await self.ble_client.run_auth_sequence():
-                return False
-
-            # Send extra auth frames (0x5C, 0x5D, 0x7C, 0x7D) after base auth
-            for frame in AUTH_FRAMES_EXTRA:
-                responses = await self.ble_client.send_frame(frame, wait_for_response=1.0)
-                _LOGGER.debug("Extra auth frame 0x%02X responses: %d", frame[2], len(responses))
-                await asyncio.sleep(0.2)
-
-            # Initial data fetch runs in the background: entry setup must not
-            # block (or get cancelled) waiting on slow BLE proxy round trips.
-            # The first poll awaits this task instead of racing it.
-            self._initial_fetch_task = self.hass.async_create_task(
-                self._async_initial_fetch()
-            )
-
-            return True
-        except Exception as e:
-            _LOGGER.warning("Setup failed: %s", e)
-            if self.ble_client:
-                try:
-                    await self.ble_client.disconnect()
-                except Exception:
-                    pass
-                self.ble_client = None
-            self._connected = False
-            return False
-
-    async def _async_initial_fetch(self):
-        """Run the initial data fetch; never raises (best effort)."""
-        try:
-            await self._fetch_all_data()
-        except asyncio.CancelledError:
-            raise
-        except Exception as err:  # pylint: disable=broad-except
-            _LOGGER.info(
-                "Initial data fetch incomplete (%s); will retry on next poll", err
-            )
-    
-    async def _async_update_data(self) -> Dict[str, Any]:
-        """Fetch data from the bike. Returns stale data on failure to keep entities available."""
-        import time
-        poll_start = time.time()
-        _LOGGER.debug("Poll started (interval: %ds)", self.update_interval.total_seconds() if self.update_interval else 0)
-        
-        # Attempt connection if not connected
-        if not self._connected:
-            # Try connection with timeout
-            try:
-                connected = await self.async_connect(timeout=15.0)
-                if not connected:
-                    _LOGGER.debug("Connection setup failed")
-                    # Return stale data if we have any
-                    if self._last_battery_data or self._last_riding_data or self._last_charge_data:
-                        return self._build_state()
-                    return self._build_state_from_last()
-            except asyncio.TimeoutError:
-                _LOGGER.info("Connection setup timed out after 15s")
-                if self._last_battery_data or self._last_riding_data or self._last_charge_data:
-                    return self._build_state()
-                return self._build_state_from_last()
-
-        try:
-            ble = self.ble_client
-            if ble is None:
-                _LOGGER.warning("BLEClient is None, skipping data fetch")
-                return self._build_state()
-
-            # If the background initial fetch (from entry setup) is still
-            # running, await it instead of issuing a parallel query burst on
-            # the same BLE response queue.
-            task = self._initial_fetch_task
-            if task is not None and not task.done():
-                try:
-                    await task
-                except Exception:  # pylint: disable=broad-except
-                    pass
-                return self._build_state()
-            self._initial_fetch_task = None
-
-            # Send queries sequentially to avoid response queue mixing
-            # The bike responds to each query with a specific sub-cmd in the 0x73 response
-            # Parallel queries share the same notification queue and responses get interleaved
-            # Status second so SOC/odometer/assist/class update even if a
-            # later sub-query flakes. Expected response cmd differs per
-            # query (status answers 0x71, the rest answer 0x73). A single
-            # failed sub-query no longer marks the bike disconnected when
-            # other queries succeeded this poll.
-            expected_cmd = {
-                "battery": 0x73, "riding": 0x73, "charge": 0x73,
-                "battery_detail": 0x73, "status": 0x71, "ride_tuning": 0x81,
-            }
-            any_success = False
-            for sub_cmd_key in ["battery", "status", "riding", "charge", "battery_detail", "ride_tuning"]:
-                frames = await self.ble_client.query(sub_cmd_key)
-                if not frames or not any(f.cmd == expected_cmd[sub_cmd_key] for f in frames):
-                    _LOGGER.info("No valid response for %s query", sub_cmd_key)
-                    continue
-                any_success = True
-                self._process_subcommand_frames(frames, sub_cmd_key)
-                # Update entities incrementally as each query completes
-                self.async_set_updated_data(self._build_state())
-                await asyncio.sleep(0.2)  # Small delay between queries
-
-            # v0.4.6: bike-reported trip/calories (0x74/0x76 stream burst)
-            await self._fetch_riding_stream()
-
-            if not any_success:
-                _LOGGER.info("No valid responses this poll, marking bike as disconnected")
-                self._connected = False
-                if self.ble_client:
-                    try:
-                        await self.ble_client.disconnect()
-                    except Exception:
-                        pass
-                    self.ble_client = None
-                return self._build_state()
-
-            # Firmware: query on first connection AFTER being offline for a while
-            # Process charge frames (already done in _process_subcommand_frames)
-            # Process riding frames (already done in _process_subcommand_frames)
-            # Process battery detail frames (already done in _process_subcommand_frames)
-
-            # Firmware: query on first connection AFTER being offline for a while
-            # Only re-query firmware if the bike has been offline for a while
-            # (e.g., bike went to sleep for a while and restarted)
-            firmware_should_update = False
-            if not self._firmware_data:
-                firmware_should_update = True
-            elif self._firmware_last_updated is not None:
-                # Check if enough time has passed since last firmware query
-                elapsed = time.time() - self._firmware_last_updated
-                if elapsed > self._firmware_query_interval:
-                    firmware_should_update = True
-
-            if firmware_should_update:
-                frames_fw = await self.ble_client.query("firmware")
-                if frames_fw:
-                    for frame in frames_fw:
-                        if frame.cmd == 0x51:
-                            parsed = parse_firmware_response(frame)
-                            if parsed.get('firmware_strings'):
-                                self._firmware_data = parsed
-                                self._raw_firmware_frame = frame.payload.hex().upper()
-                                self._firmware_last_updated = time.time()
-                                # Update firmware sensors immediately
-                                self.async_set_updated_data(self._build_state())
-                                break
-
-            # Successful update - record timestamp
-            import time
-            self._last_successful_update = time.time()
-            self._persist_reported_charge_current()
-            _LOGGER.debug("Poll completed in %.1fs", time.time() - poll_start)
-
-        except UpdateFailed:
-            # Query returned no data - bike may be sleeping, just retry next poll
-            _LOGGER.debug("No data response, will retry next poll")
-            return self._build_state()
-        except Exception as e:
-            _LOGGER.info("Update failed after %.1fs: %s", time.time() - poll_start, e)
-            # Mark as disconnected so next poll attempts reconnection
-            self._connected = False
-            if self.ble_client:
-                try:
-                    await self.ble_client.disconnect()
-                except Exception:
-                    pass
-                self.ble_client = None
-            return self._build_state()
-
-        _LOGGER.debug("Poll completed in %.1fs", time.time() - poll_start)
-        return self._build_state()
 
     def _process_subcommand_frames(self, frames: List[Any], sub_cmd: str):
         """Process frames for a specific sub-command and update internal data."""
@@ -783,7 +397,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
 
         # Build state from available data (progressive updates as data arrives)
         state = {
-            "battery_reported": status.get('soc_actual') if status and status.get('soc_actual') is not None else None,
             "battery_soc_actual": status.get('soc_actual') if status else None,
             "odometer_km": status.get('odometer_km') if status else None,
             "assist_mode": status.get('assist_mode') if status else None,
@@ -804,7 +417,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "range_km": status.get('range_km') if status else None,
             "pulse_mode": self._pulse_mode_optimistic,
             "ride_tuning": list(self._ride_tuning_data),
-            "battery_estimated": 0,
             "pack_voltage": battery.get('pack_voltage', 0) if battery else 0,
             "cell_voltages": battery.get('cell_voltages', []) if battery else [],
             "avg_cell_voltage": battery.get('avg_cell_voltage', 0) if battery else 0,
@@ -906,8 +518,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     state["delta_voltage"] = delta_v
                     state["avg_cell_voltage"] = avg_cell_v
                     state["avg_cell_voltage_scaled"] = avg_cell_v * self.voltage_scaling
-                    is_charging = charge.get('is_charging', False) if charge else False
-                    state["battery_estimated"] = self._estimate_soc(avg_cell_v, is_charging)
                 else:
                     _LOGGER.debug("Invalid cell voltage bounds: avg=%.3fV, pack=%.1fV - ignoring", avg_cell_v, pack_voltage)
             else:
@@ -924,7 +534,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if not stream and odometer is not None and self._trip_base_odometer is not None:
             trip_km = max(0.0, round(odometer - self._trip_base_odometer, 2))
         return {
-            "battery_reported": 0,
             "battery_soc_actual": None,
             "odometer_km": None,
             "assist_mode": None,
@@ -945,7 +554,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "range_km": (self._last_status_data or {}).get("range_km"),
             "pulse_mode": self._pulse_mode_optimistic,
             "ride_tuning": list(self._ride_tuning_data),
-            "battery_estimated": 0,
             "pack_voltage": 0,
             "cell_voltages": [],
             "avg_cell_voltage": 0,

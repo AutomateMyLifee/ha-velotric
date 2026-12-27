@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Allgemeine Einstellungen",
-        "description": "Abfrageintervall, Batteriequellen, Spannungskurven und Offline-Timeout konfigurieren.",
+        "description": "Abfrageintervall, Offline-Timeout, Ladestrom und Debug-Optionen konfigurieren.",
         "data": {
           "poll_interval": "Abfrageintervall (Sekunden)",
-          "battery_data_source": "Quelle der Batteriedaten",
-          "curve_preset": "Voreinstellung der Spannungskurve",
-          "charging_curve": "Benutzerdefinierte Ladekurve (JSON)",
-          "idle_curve": "Benutzerdefinierte Leerlaufkurve (JSON)",
           "offline_timeout": "Offline-Timeout (Sekunden)",
           "charge_current_a": "Ladestrom (Ampere)",
-          "set_time": "Fahrraduhr auf Home-Assistant-Zeit setzen",
-          "calibrate": "Bei aktuellem SOC kalibrieren"
-        }
-      },
-      "calibrate": {
-        "title": "Spannungskurve kalibrieren",
-        "description": "Den auf dem Raddisplay/in der App angezeigten SOC eingeben. Die Kurven passen sich automatisch an die aktuelle Zellspannung an.",
-        "data": {
-          "observed_soc": "Beobachteter SOC vom Raddisplay (%)",
-          "avg_cell_voltage": "Aktuelle durchschnittliche Zellspannung (V)",
-          "is_charging": "Wird gerade geladen"
+          "set_time": "Fahrraduhr auf Home-Assistant-Zeit setzen"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Gültiges JSON eingeben.",
-      "calibration_failed": "Kalibrierung fehlgeschlagen. Details in den Protokollen.",
       "bike_offline": "Fahrrad ist offline. Fahrrad einschalten, auf Verbindung warten und erneut versuchen."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Tempo-Spannungskurve",
-        "reported": "Gemeldeter Batteriestand"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Tempo-Spannungskurve"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Batterie",

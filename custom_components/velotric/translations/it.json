@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Impostazioni generali",
-        "description": "Configura intervallo di polling, origine dati batteria, curve di tensione e timeout offline.",
+        "description": "Configura intervallo di polling, timeout offline, corrente di carica e opzioni di debug.",
         "data": {
           "poll_interval": "Intervallo di polling (secondi)",
-          "battery_data_source": "Origine dati batteria",
-          "curve_preset": "Preset curva di tensione",
-          "charging_curve": "Curva di carica personalizzata (JSON)",
-          "idle_curve": "Curva di inattività personalizzata (JSON)",
           "offline_timeout": "Timeout offline (secondi)",
           "charge_current_a": "Corrente di carica (ampere)",
-          "set_time": "Imposta l'orologio della bici sull'ora di Home Assistant",
-          "calibrate": "Calibra al SOC attuale"
-        }
-      },
-      "calibrate": {
-        "title": "Calibra curva di tensione",
-        "description": "Inserisci il SOC mostrato sul display o nell'app della bici. Le curve si adatteranno automaticamente alla tensione attuale delle celle.",
-        "data": {
-          "observed_soc": "SOC osservato dal display della bici (%)",
-          "avg_cell_voltage": "Tensione media celle attuale (V)",
-          "is_charging": "In carica al momento"
+          "set_time": "Imposta l'orologio della bici sull'ora di Home Assistant"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Inserisci JSON valido.",
-      "calibration_failed": "Calibrazione non riuscita. Controlla i log per i dettagli.",
       "bike_offline": "La bici è offline. Accendi la bici, attendi la connessione e riprova."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Curva di tensione Tempo",
-        "reported": "Livello batteria riportato"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Curva di tensione Tempo"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Batteria",

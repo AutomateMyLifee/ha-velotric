@@ -27,26 +27,12 @@
       },
       "general": {
         "title": "Ustawienia ogólne",
-        "description": "Skonfiguruj interwał odpytywania, źródło danych baterii, krzywe napięcia i limit czasu offline.",
+        "description": "Skonfiguruj interwał odpytywania, limit czasu offline, prąd ładowania i opcje debugowania.",
         "data": {
           "poll_interval": "Interwał odpytywania (sekundy)",
-          "battery_data_source": "Źródło danych baterii",
-          "curve_preset": "Preset krzywej napięcia",
-          "charging_curve": "Niestandardowa krzywa ładowania (JSON)",
-          "idle_curve": "Niestandardowa krzywa jałowa (JSON)",
           "offline_timeout": "Limit czasu offline (sekundy)",
           "charge_current_a": "Prąd ładowania (ampery)",
-          "set_time": "Ustaw zegar roweru na czas Home Assistant",
-          "calibrate": "Kalibruj przy bieżącym SOC"
-        }
-      },
-      "calibrate": {
-        "title": "Kalibracja krzywej napięcia",
-        "description": "Wprowadź SOC wyświetlany na wyświetlaczu roweru lub w aplikacji. Krzywe automatycznie dostosują się do bieżącego napięcia ogniw.",
-        "data": {
-          "observed_soc": "Zauważony SOC z wyświetlacza roweru (%)",
-          "avg_cell_voltage": "Bieżące średnie napięcie ogniw (V)",
-          "is_charging": "Aktualnie ładuje się"
+          "set_time": "Ustaw zegar roweru na czas Home Assistant"
         }
       },
       "bike": {
@@ -82,23 +68,10 @@
       }
     },
     "error": {
-      "invalid_json": "Wprowadź poprawny JSON.",
-      "calibration_failed": "Kalibracja nie powiodła się. Sprawdź dzienniki, aby uzyskać szczegóły.",
       "bike_offline": "Rower jest offline. Włącz rower, poczekaj na połączenie i spróbuj ponownie."
     }
   },
   "selector": {
-    "battery_data_source": {
-      "options": {
-        "curve": "Krzywa napięcia Tempo",
-        "reported": "Raportowany poziom baterii"
-      }
-    },
-    "curve_preset": {
-      "options": {
-        "velotric_default": "Krzywa napięcia Tempo"
-      }
-    },
     "query_type": {
       "options": {
         "battery": "Bateria",
