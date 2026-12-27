@@ -1,48 +1,36 @@
-# Velotric E-Bike BLE Home Assistant Integration [beta]
+# Velotric E-Bike Home Assistant Integration [beta]
 
-Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (ESPHome BLE proxy).
+Custom Home Assistant integration for Velotric e-bikes over Bluetooth LE (works via ESPHome BLE proxy).
 
-**Beta status:** Fully reverse-engineered from BLE packet captures, but only tested on one Velotric Tempo unit. Heavy use of coding agent.
+**Beta status:** Reverse-engineered from BLE packet captures; only tested on one Velotric Tempo unit.
 
 ---
 
 ## Features
 
 **Battery**
-- Pack voltage & average cell voltage (diagnostic sensors)
-- Individual cell voltages (Pack Voltage attributes)
-- Real battery level from the bike (default; selectable as "Reported Battery Level")
-- Battery level estimated from cell voltage curve
-- Cell voltage delta (battery health)
-
-**Status**
-- BLE connected
-- Charging active
-- Charge time remaining (estimated from SOC + reported 2.17 A max, with taper)
-- Controller temperature
-- Charge current: bike reports 2.17 A max only; live current is not transmitted
+- Battery level (real value from the bike)
+- Pack voltage and individual cell voltages
+- Charging state and estimated charge time remaining
+- Controller, motor, and battery temperatures
 
 **Riding**
-- Odometer (from bike status frame)
+- Speed, cadence, and pedal power
+- Trip distance, calories burned, and CO2 saved (as shown on the bike display)
+- Odometer
+- Remaining range per assist level
+
+**Diagnostics**
+- System error and warning codes with plain-language messages
+- Firmware versions (display, motor controller, BMS, Bluetooth, UI, firmware manager)
 
 **Controls**
-- Class, Assist Level, and Auto Power Off dropdowns (Device → Configuration); values are read from the bike and written back on change
+- Assist level (including Pulse mode), class, auto power off, brightness, and sensor swap mode
+- Auto light switch
+- Reset trip button
 
-**Bike Settings**
-- Ride tuning (max torque, assistance, assisted start per mode) under Options → Bike settings
-
-**Firmware Versions**
-- Display
-- Motor Controller
-- Battery
-- Bluetooth
-- UI Display
-- Firmware Manager
-
-**Voltage Curve Calibration**
-- Preset curve for Velotric Tempo
-- Custom JSON curve editor
-- Calibrate at current SOC button
+**Settings**
+- Ride tuning per mode (max torque, assistance, assisted start) under Options → Bike settings
 
 ---
 
@@ -59,63 +47,29 @@ Custom Home Assistant integration for Velotric e-bikes via Bluetooth LE proxy (E
 1. Copy `custom_components/velotric` to `config/custom_components/`
 2. Restart Home Assistant
 
+Requires Home Assistant 2024.6 or newer.
+
 ---
 
-## Configuration
-
-### Via UI
+## Setup
 
 1. Settings → Devices & Services → Add Integration → "Velotric"
-2. Enter your bike's **QR code** (from bike display) or **BLE MAC address**
-3. QR code format: `SERIAL##MAC##KEY`
+2. Enter your bike's **QR code** (from the bike display) or **BLE MAC address**
 
-### Notes
+Notes:
+- Bike must be **on or charging** to connect
+- Only one BLE connection at a time — the phone app blocks Home Assistant
 
-- Bike must be **on/charging** to connect
-- Only 1 BLE connection at a time (phone app blocks HA)
-- No Velotric app pairing required: enter the QR code or MAC from the bike display; the integration connects directly (unencrypted BLE link, generic app-level auth frame)
-
-## Configuration Options
+## Options
 
 Settings → Devices & Services → Velotric → Configure
 
-**Basic**
-- **Poll Interval**: Seconds between polls (default: 60)
-- **Battery Data Source**: "Reported Battery Level" (bike's actual SOC from its status frame, default) or "Tempo Voltage Curve" (estimated)
-- **Voltage Curve Preset**: Tempo Voltage Curve (default)
-
-**Advanced Calibration**
-- **Custom Charging Curve**: JSON voltage-SOC pairs
-- **Custom Idle Curve**: JSON voltage-SOC pairs
-
-**Calibrate at Current SOC**
-1. Bike on and connected
-2. Options → Calibrate at Current SOC
-3. Enter SOC from bike display/app, select charging state
-4. Curves auto-adjust
+- **Poll interval** — seconds between updates (default 60)
 
 ## Services
 
-- `velotric.force_update` — force immediate data update
+- `velotric.force_update` — fetch fresh data immediately
 - `velotric.send_query` — send a specific query (battery, riding, charge, firmware)
-
-## Translations
-
-The configuration UI, services, and entity names are translated into the languages below. English is the source language and fallback for any missing string.
-
-- English (`en`)
-- German (`de`)
-- French (`fr`)
-- Dutch (`nl`)
-- Simplified Chinese (`zh-Hans`)
-- Italian (`it`)
-- Spanish (`es`)
-- Polish (`pl`)
-- Brazilian Portuguese (`pt-BR`)
-- Swedish (`sv`)
-- Russian (`ru`)
-
-Product terms shown on the bike display (Velotric, Tempo, and the Eco / Trail / Sport / Boost ride modes) are intentionally left in English.
 
 ## License
 
