@@ -121,13 +121,12 @@ class VelotricSelect(CoordinatorEntity, SelectEntity):
                 if option == "Pulse":
                     ok = await coordinator.async_set_pulse_mode(True)
                 else:
-                    # Leaving Pulse: turn it off before applying the level
-                    if coordinator.data and coordinator.data.get("pulse_mode"):
-                        ok = await coordinator.async_set_pulse_mode(False)
-                        if not ok:
-                            raise HomeAssistantError(
-                                "Failed to disable Pulse Mode on the bike."
-                            )
+                    # Leaving Pulse: just apply the assist level — the bike
+                    # exits Pulse mode itself when a level is selected,
+                    # exactly like the display menu. Never write item
+                    # 0x20 = 0 here: that would switch the Pulse *setting*
+                    # off on the bike, which the user does not want.
+                    coordinator.pulse_mode_active = False
                     ok = await coordinator.async_set_assist_level(
                         ASSIST_MODE_BYTES[option]
                     )

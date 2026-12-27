@@ -96,6 +96,10 @@ async def async_setup_entry(
         "charge_time_to_full",
         "charge_time_complete",
         "odometer",
+        # v0.4.7: trip meter entity (odometer delta; the Reset Trip
+        # button re-baselines it). Was defined in SENSOR_TYPES but
+        # never registered as an entity before.
+        "trip_distance",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -476,19 +480,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return self._calculate_charge_complete()
         return None
 
-    @property
-    def extra_state_attributes(self) -> Optional[Dict[str, Any]]:
-        """Per-cell temperatures as attributes on the Battery Temperature entity."""
-        if self._sensor_key != "battery_temp":
-            return None
-        data = self.coordinator.data or {}
-        return {
-            "cell_temp_1_f": _safe_get(data, "cell_temp_1_f", None),
-            "cell_temp_2_f": _safe_get(data, "cell_temp_2_f", None),
-            "cell_temp_3_f": _safe_get(data, "cell_temp_3_f", None),
-            "bus_reported_c": _safe_get(data, "battery_temp_c", None),
-        }
-
     @staticmethod
     def _error_message(data: Optional[Dict[str, Any]]) -> Optional[str]:
         """Decode fault + warning bytes into human-readable messages.
@@ -570,6 +561,14 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         data = self.coordinator.data
         if data is None:
             return attrs
+
+        if self._sensor_key == "battery_temp":
+            # Per-cell temperature probes (73/03) as attributes; the state
+            # itself is their average converted to °C.
+            attrs["cell_temp_1_f"] = _safe_get(data, "cell_temp_1_f", None)
+            attrs["cell_temp_2_f"] = _safe_get(data, "cell_temp_2_f", None)
+            attrs["cell_temp_3_f"] = _safe_get(data, "cell_temp_3_f", None)
+            attrs["bus_reported_c"] = _safe_get(data, "battery_temp_c", None)
 
         if self._sensor_key == "battery_estimated":
             cell_voltages = _safe_get(data, "cell_voltages_scaled", [])

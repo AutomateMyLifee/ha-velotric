@@ -1060,6 +1060,22 @@ class VelotricCoordinator(DataUpdateCoordinator):
             self._pulse_mode_optimistic = bool(on)
         return ok
 
+    @property
+    def pulse_mode_active(self) -> Optional[bool]:
+        """Optimistic 'Pulse is the active mode' flag (no BLE readback)."""
+        return self._pulse_mode_optimistic
+
+    @pulse_mode_active.setter
+    def pulse_mode_active(self, value: bool) -> None:
+        """Update the local Pulse flag WITHOUT writing to the bike.
+
+        Selecting an assist level exits Pulse mode on the bike by
+        itself (same as the display menu), so leaving Pulse must not
+        send item 0x20 = 0 — that would disable the Pulse setting
+        entirely (user-verified unwanted behavior).
+        """
+        self._pulse_mode_optimistic = bool(value)
+
     async def async_reset_trip(self) -> bool:
         """Reset the trip meter (client-side).
 
