@@ -67,6 +67,12 @@ CMD_HEARTBEAT_1 = 0x7C
 CMD_HEARTBEAT_2 = 0x7D
 CMD_STATUS = 0x70
 CMD_STATUS_RESP = 0x71
+# Riding-dashboard stream (verified on hardware 2026-12-27): 74 01 starts a
+# push of 55-byte 0x76 frames ~2x/s (trip km, calories, battery %, speeds);
+# 74 00 stops it. 0x75 is the start/stop ack.
+CMD_RIDING_STREAM = 0x74
+CMD_RIDING_STREAM_ACK = 0x75
+CMD_RIDING_STREAM_DATA = 0x76
 CMD_RIDE_TUNING = 0x80
 CMD_RIDE_TUNING_RESP = 0x81
 CMD_SETTING_PAGE_OPEN = 0xA0
@@ -310,6 +316,10 @@ QUERY_FRAMES = {
 # Status (0x70 sub=04) and ride-tuning (0x80) queries via generic builder
 QUERY_FRAMES["status"] = build_frame(CMD_STATUS, bytes([0x04]))
 QUERY_FRAMES["ride_tuning"] = build_frame(CMD_RIDE_TUNING, bytes([0x00]))
+# Riding stream start/stop (0x74 sub 01/00); bike answers 0x75 ack and,
+# while started, pushes 0x76 frames ~2x/s
+QUERY_FRAMES["riding_stream_start"] = build_frame(CMD_RIDING_STREAM, bytes([0x01]))
+QUERY_FRAMES["riding_stream_stop"] = build_frame(CMD_RIDING_STREAM, bytes([0x00]))
 
 # Battery chemistry: 10S Li-ion NMC (36V nominal, 10.14Ah, 374Wh)
 # Per-cell voltage vs SOC reference (room temp, 25C):
@@ -402,10 +412,21 @@ SENSOR_TYPES = {
         "icon": "mdi:current-dc",
     },
     "trip_distance": {
+        # v0.4.8: bike-reported trip (0x76 stream u16@6, integer km) —
+        # matches the display's TRIP value; falls back to the odometer
+        # delta derivation when the stream is unavailable.
         "name": "Trip Distance",
         "unit": "km",
         "icon": "mdi:road",
         "device_class": "distance",
+        "state_class": "total_increasing",
+    },
+    "calories": {
+        # v0.4.8: bike-reported calories (0x76 stream u16@18, kcal) —
+        # verified: display 2936 == frame 0x0B78.
+        "name": "Calories",
+        "unit": "kcal",
+        "icon": "mdi:fire",
         "state_class": "total_increasing",
     },
     "odometer": {

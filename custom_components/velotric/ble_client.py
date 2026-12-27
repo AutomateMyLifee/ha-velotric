@@ -345,6 +345,24 @@ class VelotricBLEClient:
             return []
         return await self.send_frame(frame, wait_for_response=3.0)
 
+    async def riding_stream(self, listen: float = 1.5) -> List[VelotricFrame]:
+        """Burst-collect the 0x76 riding-dashboard stream.
+
+        Sends 74 01 (bike starts pushing 55-byte 0x76 frames ~2x/s),
+        listens briefly, then sends 74 00 to stop the stream. Returns
+        only the collected 0x76 frames.
+        """
+        start = self._query_frames.get("riding_stream_start")
+        stop = self._query_frames.get("riding_stream_stop")
+        if not start or not stop:
+            return []
+        frames = await self.send_frame(start, wait_for_response=listen)
+        try:
+            await self.send_frame(stop, wait_for_response=0.3)
+        except Exception:  # noqa: BLE002 - stop is best-effort
+            pass
+        return [f for f in frames if f.cmd == 0x76]
+
     async def disconnect(self):
         if self.client and self.client.is_connected:
             try:
@@ -571,6 +589,27 @@ def parse_firmware_response(frame: VelotricFrame) -> Dict[str, Any]:
         return {'firmware_strings': versions, 'raw': frame.payload.hex()}
     except Exception:  # pylint: disable=broad-except
         return {'raw': frame.payload.hex()}
+
+def parse_riding_stream_frame(frame: VelotricFrame) -> Dict[str, Any]:
+    """Parse a 0x76 riding-dashboard frame (55-byte payload).
+
+    Offsets verified on hardware 2026-12-27 against the bike display:
+    payload u16@6 = trip distance in whole km (display TRIP 221.1 -> 221;
+    the frame carries no decimal), byte 17 = battery %, u16@18 = calories
+    in kcal (display 2936 -> 0x0B78). The Android app parses the same
+    frame in ReceiveRidingDataModel (当次里程/卡路里 fields). Remaining
+    offsets (speeds, trip time, HR) are not yet confirmed.
+    """
+    if frame.cmd != 0x76 or len(frame.payload) < 20:
+        return {}
+    d = frame.payload
+    return {
+        "trip_km": int.from_bytes(d[6:8], "big"),
+        "battery_pct": d[17],
+        "calories": int.from_bytes(d[18:20], "big"),
+        "raw": d.hex(),
+    }
+
 
 def parse_status_response(frame: VelotricFrame) -> Dict[str, Any]:
     """Parse CMD 0x71 status response (sub 04 = long status frame).

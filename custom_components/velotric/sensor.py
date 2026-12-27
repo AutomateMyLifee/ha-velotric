@@ -96,10 +96,12 @@ async def async_setup_entry(
         "charge_time_to_full",
         "charge_time_complete",
         "odometer",
-        # v0.4.7: trip meter entity (odometer delta; the Reset Trip
-        # button re-baselines it). Was defined in SENSOR_TYPES but
-        # never registered as an entity before.
+        # v0.4.7: trip meter entity. v0.4.8: bike-reported via the
+        # 0x74/0x76 riding stream (falls back to odometer delta when
+        # the stream is unavailable).
         "trip_distance",
+        # v0.4.8: bike-reported calories from the 0x76 stream.
+        "calories",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -354,6 +356,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = UnitOfPower.WATT
             elif unit == "RPM":
                 self._attr_native_unit_of_measurement = "RPM"
+            elif unit == "kcal":
+                self._attr_native_unit_of_measurement = "kcal"
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -413,6 +417,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _safe_get(data, "charge_current_raw", 0)
         elif key == "trip_distance":
             return _round_1dp(_safe_get(data, "trip_distance_km", 0))
+        elif key == "calories":
+            return _safe_get(data, "calories", None)
         elif key == "odometer":
             odo = _safe_get(data, "odometer_km")
             return _round_1dp(odo) if odo is not None else None

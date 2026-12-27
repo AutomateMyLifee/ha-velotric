@@ -1,7 +1,9 @@
 {
   "domain": "velotric",
   "name": "Velotric E-Bike",
-  "codeowners": ["@AutomateMyLifee"],
+  "codeowners": [
+    "@AutomateMyLifee"
+  ],
   "config_flow": true,
   "dependencies": [
     "bluetooth_adapters"
@@ -20,5 +22,5 @@
     "bleak>=0.22.0",
     "bleak-retry-connector>=3.0.0"
   ],
-  "version": "0.4.7"
+  "version": "0.4.8"
 }

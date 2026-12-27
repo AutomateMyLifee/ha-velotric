@@ -26,6 +26,7 @@ from .ble_client import (
     VelotricBLEClient, VelotricFrame,
     parse_battery_response, parse_firmware_response,
     parse_status_response, parse_ride_tuning_response,
+    parse_riding_stream_frame,
 )
 
 # Import bluetooth callback
@@ -72,6 +73,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._last_riding_data: Dict[str, Any] = {}
         self._last_charge_data: Dict[str, Any] = {}
         self._last_battery_detail_data: Dict[str, Any] = {}
+        # v0.4.6: bike-reported trip/calories from the 0x74/0x76 stream
+        self._riding_stream_data: Optional[Dict[str, Any]] = None
+        self._raw_riding_stream_frame: Optional[str] = None
         # v0.4.0: trip-meter baseline (odometer at first status fix of a
         # session) and raw-frame logging toggle mirror
         self._trip_base_odometer = None
@@ -450,6 +454,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
                 self.async_set_updated_data(self._build_state())
                 await asyncio.sleep(0.2)  # Small delay between queries
 
+            # v0.4.6: bike-reported trip/calories (0x74/0x76 stream burst)
+            await self._fetch_riding_stream()
+
             if not any_success:
                 _LOGGER.info("No valid responses this poll, marking bike as disconnected")
                 self._connected = False
@@ -595,6 +602,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         await self._fetch_firmware()
         await self._fetch_status()
         await self._fetch_ride_tuning()
+        await self._fetch_riding_stream()
     
     async def _fetch_battery(self):
         """Fetch battery data."""
@@ -721,6 +729,25 @@ class VelotricCoordinator(DataUpdateCoordinator):
                     return
         raise UpdateFailed("No valid status response frame (cmd 0x71)")
 
+    async def _fetch_riding_stream(self):
+        """Fetch bike-reported trip/calories via the 0x74/0x76 stream.
+
+        The bike pushes 0x76 frames ~2x/s while the stream is on; collect
+        a short burst, take the first valid frame, and stop the stream.
+        Failure is non-fatal (keeps last known values).
+        """
+        try:
+            frames = await self.ble_client.riding_stream(listen=1.5)
+        except Exception as err:  # noqa: BLE002
+            _LOGGER.debug("Riding stream fetch failed: %s", err)
+            return
+        for frame in frames:
+            parsed = parse_riding_stream_frame(frame)
+            if parsed:
+                self._riding_stream_data = parsed
+                self._raw_riding_stream_frame = frame.payload.hex().upper()
+                return
+
     async def _fetch_ride_tuning(self):
         """Fetch ride-tuning table (0x80 -> 0x81)."""
         frames = await self.ble_client.query("ride_tuning")
@@ -840,15 +867,23 @@ class VelotricCoordinator(DataUpdateCoordinator):
             if state.get("battery_current_ma") is None:
                 state["battery_current_ma"] = riding.get("battery_bus_current_ma")
 
-        # Trip meter (v0.4.0): the bike never transmits trip distance
-        # (ble_frames.md: only the odometer, in 0x71/04). Derive it as the
-        # odometer delta since this connection session started so it resets
-        # per ride, like a trip meter.
-        odometer_now = state.get("odometer_km")
-        if odometer_now is not None:
-            if self._trip_base_odometer is None:
-                self._trip_base_odometer = odometer_now
-            state["trip_distance_km"] = max(0.0, round(odometer_now - self._trip_base_odometer, 2))
+        # Trip meter (v0.4.6): the bike reports the real trip in the 0x76
+        # riding stream (u16@6, whole km — matches the display's TRIP value).
+        # Calories (u16@18) and the stream's battery % are carried along.
+        stream = self._riding_stream_data
+        if stream:
+            state["trip_distance_km"] = float(stream.get("trip_km") or 0)
+            state["calories"] = stream.get("calories")
+            state["stream_battery_pct"] = stream.get("battery_pct")
+            state["raw_riding_stream_frame"] = self._raw_riding_stream_frame
+        # Fallback (v0.4.0): without stream data, derive the trip as the
+        # odometer delta since this connection session started.
+        if not stream:
+            odometer_now = state.get("odometer_km")
+            if odometer_now is not None:
+                if self._trip_base_odometer is None:
+                    self._trip_base_odometer = odometer_now
+                state["trip_distance_km"] = max(0.0, round(odometer_now - self._trip_base_odometer, 2))
 
         # Process battery data if available
         if battery:
@@ -884,8 +919,9 @@ class VelotricCoordinator(DataUpdateCoordinator):
         """Build state from last known good values when voltage is 0."""
         # Return empty dict to trigger re-fetch, or return minimal state
         odometer = (self._last_status_data or {}).get("odometer_km")
-        trip_km = 0
-        if odometer is not None and self._trip_base_odometer is not None:
+        stream = self._riding_stream_data or {}
+        trip_km = float(stream.get("trip_km") or 0) if stream else 0
+        if not stream and odometer is not None and self._trip_base_odometer is not None:
             trip_km = max(0.0, round(odometer - self._trip_base_odometer, 2))
         return {
             "battery_reported": 0,
@@ -921,6 +957,8 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "cable_connected": False,
             "is_charging": False,
             "trip_distance_km": trip_km,
+            "calories": stream.get("calories") if stream else None,
+            "raw_riding_stream_frame": self._raw_riding_stream_frame,
             "firmware": {},
             "cell_voltages_scaled": [],
             "pack_voltage_scaled": 0,
@@ -1077,12 +1115,12 @@ class VelotricCoordinator(DataUpdateCoordinator):
         self._pulse_mode_optimistic = bool(value)
 
     async def async_reset_trip(self) -> bool:
-        """Reset the trip meter (client-side).
+        """Reset the trip meter (client-side fallback).
 
-        The bike exposes no clear-trip BLE command (the display's own
-        trip is cleared from its menu). HA's Trip Distance is derived
-        from the odometer delta, so resetting = re-baselining to the
-        current odometer.
+        Since v0.4.8 the Trip Distance sensor shows the bike-reported
+        trip from the 0x76 stream, which only the bike's own menu can
+        clear. This reset only re-baselines the odometer-delta fallback
+        used when the stream is unavailable.
         """
         odometer = (self._last_status_data or {}).get("odometer_km")
         if odometer is None:
