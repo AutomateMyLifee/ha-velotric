@@ -27,6 +27,7 @@ from homeassistant.const import (
     UnitOfTime,
     UnitOfSpeed,
     UnitOfTemperature,
+    UnitOfMass,
 )
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -102,6 +103,8 @@ async def async_setup_entry(
         "trip_distance",
         # v0.4.8: bike-reported calories from the 0x76 stream.
         "calories",
+        # v0.4.11: bike-reported CO2 saved from the 0x76 stream.
+        "co2_saved",
     ]:
         if sensor_key in SENSOR_TYPES:
             entities.append(VelotricSensor(coordinator, sensor_key))
@@ -118,7 +121,6 @@ async def async_setup_entry(
         "motor_temp",
         "mos_temp",
         "battery_health",
-        "battery_charge_cycles",
         "charge_time_remaining",
         "battery_power",
         "pedal_power",
@@ -358,6 +360,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
                 self._attr_native_unit_of_measurement = "RPM"
             elif unit == "kcal":
                 self._attr_native_unit_of_measurement = "kcal"
+            elif unit == "kg":
+                self._attr_native_unit_of_measurement = UnitOfMass.KILOGRAMS
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -419,6 +423,8 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             return _round_1dp(_safe_get(data, "trip_distance_km", 0))
         elif key == "calories":
             return _safe_get(data, "calories", None)
+        elif key == "co2_saved":
+            return _safe_get(data, "co2_saved_kg", None)
         elif key == "odometer":
             odo = _safe_get(data, "odometer_km")
             return _round_1dp(odo) if odo is not None else None
@@ -464,8 +470,6 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             if ma is None or not (20.0 <= pack_v <= 50.0):
                 return None
             return round(pack_v * ma / 1000.0, 1)
-        elif key == "battery_charge_cycles":
-            return _safe_get(data, "battery_charge_cycles", None)
         elif key == "pedal_power":
             return _safe_get(data, "pedal_power_w", None)
         elif key == "cadence":
@@ -507,8 +511,10 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
             code = format_error_code(warning)
             text = f"{code}: {message}" if message else f"{code}: unknown warning"
             return f"Warning {text}"
-        # No fault and no warning: report nothing (None = unavailable)
-        return None
+        # No fault and no warning: show the literal "None" (user request —
+        # returning None here makes HA display "unknown", which reads
+        # like an error).
+        return "None"
 
     def _calculate_charge_time(self) -> Optional[float]:
         """Calculate estimated time to 100% charge.

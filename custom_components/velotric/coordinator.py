@@ -836,7 +836,6 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if battery:
             state["battery_temp_c"] = battery.get("battery_temp_c")
             state["battery_health_percent"] = battery.get("soh_percent")
-            state["battery_charge_cycles"] = battery.get("battery_charge_cycles")
             state["battery_current_ma"] = battery.get("battery_current_ma")
             state["remaining_capacity_mah"] = battery.get("remaining_capacity_mah")
             state["max_discharge_current_a"] = battery.get("max_discharge_current_a")
@@ -874,6 +873,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
         if stream:
             state["trip_distance_km"] = float(stream.get("trip_km") or 0)
             state["calories"] = stream.get("calories")
+            state["co2_saved_kg"] = stream.get("co2_saved_kg")
             state["stream_battery_pct"] = stream.get("battery_pct")
             state["raw_riding_stream_frame"] = self._raw_riding_stream_frame
         # Fallback (v0.4.0): without stream data, derive the trip as the
@@ -958,6 +958,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             "is_charging": False,
             "trip_distance_km": trip_km,
             "calories": stream.get("calories") if stream else None,
+            "co2_saved_kg": stream.get("co2_saved_kg") if stream else None,
             "raw_riding_stream_frame": self._raw_riding_stream_frame,
             "firmware": {},
             "cell_voltages_scaled": [],

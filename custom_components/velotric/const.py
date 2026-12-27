@@ -429,6 +429,14 @@ SENSOR_TYPES = {
         "icon": "mdi:fire",
         "state_class": "total_increasing",
     },
+    "co2_saved": {
+        # v0.4.11: bike-reported CO2 saved (0x76 stream u16@21, 0.1 kg
+        # units) — verified: display 71.1 kg == frame 0x02C7 (711).
+        "name": "CO2 Saved",
+        "unit": "kg",
+        "icon": "mdi:molecule-co2",
+        "state_class": "total_increasing",
+    },
     "odometer": {
         "name": "Odometer",
         "unit": "km",
@@ -509,12 +517,6 @@ SENSOR_TYPES = {
         "name": "Battery Capacity",
         "unit": "%",
         "icon": "mdi:battery-heart",
-        "entity_category": "diagnostic",
-    },
-    "battery_charge_cycles": {
-        "name": "Battery Charge Cycles",
-        "icon": "mdi:counter",
-        "state_class": "total_increasing",
         "entity_category": "diagnostic",
     },
     "charge_time_remaining": {

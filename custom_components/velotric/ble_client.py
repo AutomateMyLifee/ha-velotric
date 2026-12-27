@@ -22,6 +22,7 @@ from .const import (
     build_auth_challenge_frame,
     CMD_QUERY, QUERY_BATTERY, QUERY_RIDING, QUERY_BATTERY_DETAIL, QUERY_CHARGE,
     CMD_FIRMWARE, CMD_FIRMWARE_RESP,
+    CMD_RIDING_STREAM_ACK, CMD_RIDING_STREAM_DATA,
     AUTH_FRAMES_BASE, AUTH_FRAMES, QUERY_FRAMES,
 )
 
@@ -207,7 +208,9 @@ class VelotricBLEClient:
                 task = asyncio.create_task(self._notification_callback(frame))
                 self._background_tasks.add(task)
                 task.add_done_callback(self._background_tasks.discard)
-            if frame.cmd in (CMD_AUTH_ACK, CMD_RESPONSE, 0x19, 0x83, 0x73, 0x51, 0x81, 0x15, 0x71, 0xA1, 0xA2, 0xA5, 0xA6, 0xAD, 0x7C, 0x7D):
+            # v0.4.9: 0x75/0x76 must be queued too — the riding stream
+            # (trip/calories) collects them via send_frame like any query.
+            if frame.cmd in (CMD_AUTH_ACK, CMD_RESPONSE, 0x19, 0x83, 0x73, 0x51, 0x81, 0x15, 0x71, 0xA1, 0xA2, 0xA5, 0xA6, 0xAD, 0x7C, 0x7D, CMD_RIDING_STREAM_ACK, CMD_RIDING_STREAM_DATA):
                 try:
                     self._response_queue.put_nowait(frame)
                 except asyncio.QueueFull:
@@ -512,7 +515,6 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
             # ("主电循环次数") reads data[7]; P1 capture had d[7]=d[8]=0 with
             # SOH at d[9] (tail shifted +1 vs the app's expectation). If this
             # reads stuck at 0 the real byte may be d[8].
-            result['battery_charge_cycles'] = data[7] if len(data) > 7 else None
             # Battery current (mA, signed) at d[0-1], big-endian i16
             batt_current_raw = (data[0] << 8) | data[1]
             if batt_current_raw >= 0x8000:
@@ -600,13 +602,16 @@ def parse_riding_stream_frame(frame: VelotricFrame) -> Dict[str, Any]:
     frame in ReceiveRidingDataModel (当次里程/卡路里 fields). Remaining
     offsets (speeds, trip time, HR) are not yet confirmed.
     """
-    if frame.cmd != 0x76 or len(frame.payload) < 20:
+    if frame.cmd != 0x76 or len(frame.payload) < 23:
         return {}
     d = frame.payload
     return {
         "trip_km": int.from_bytes(d[6:8], "big"),
         "battery_pct": d[17],
         "calories": int.from_bytes(d[18:20], "big"),
+        # u16@21 in 0.1 kg units (display 71.1 kg -> 0x02C7 = 711);
+        # the app's ReceiveRidingDataModel carries the same field (二氧化碳).
+        "co2_saved_kg": round(int.from_bytes(d[21:23], "big") / 10.0, 1),
         "raw": d.hex(),
     }
 
