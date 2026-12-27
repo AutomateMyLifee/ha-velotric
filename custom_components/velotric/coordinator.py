@@ -451,7 +451,7 @@ class VelotricCoordinator(DataUpdateCoordinator):
             state["battery_current_ma"] = battery.get("battery_current_ma")
             state["remaining_capacity_mah"] = battery.get("remaining_capacity_mah")
             state["max_discharge_current_a"] = battery.get("max_discharge_current_a")
-            state["charge_time_remaining_s"] = battery.get("charge_time_remaining_s")
+            state["charge_time_remaining_min"] = battery.get("charge_time_remaining_min")
         if battery_detail:
             state["motor_temp_f"] = battery_detail.get("motor_temp_f")
             state["cell_temp_1_f"] = battery_detail.get("cell_temp_1_f")

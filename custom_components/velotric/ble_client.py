@@ -476,12 +476,15 @@ def parse_battery_response(frame: VelotricFrame) -> Dict[str, Any]:
             max_discharge_raw = (data[4] << 8) | data[5]
             # Assume 500 = 50.0 A (divide by 10)
             result['max_discharge_current_a'] = max_discharge_raw / 10.0 if max_discharge_raw > 0 else None
-            # Charge time remaining (seconds) at d[6], 0 when not charging
-            result['charge_time_remaining_s'] = data[6] if data[6] > 0 else None
-            # Charge cycles (u8) at d[7] — app model ReceiveWorkDataModel02
-            # ("主电循环次数") reads data[7]; P1 capture had d[7]=d[8]=0 with
-            # SOH at d[9] (tail shifted +1 vs the app's expectation). If this
-            # reads stuck at 0 the real byte may be d[8].
+            # Charge time remaining (minutes) at d[6:8] BE u16 — the same
+            # field the Android app's ReceiveWorkDataModel02 decodes as
+            # 主电预估剩余充电时长. Verified on hardware 2026-12-27: reads
+            # 0x0029 = 41 min while topping off at +147 mA, matching the
+            # bike display's ~40 min. Populated only while charging
+            # (0x0000 when idle) — expose None then so the entity reads
+            # "unknown" rather than a bogus 0.
+            charge_minutes = (data[6] << 8) | data[7] if len(data) > 7 else 0
+            result['charge_time_remaining_min'] = charge_minutes if charge_minutes > 0 else None
             # Battery current (mA, signed) at d[0-1], big-endian i16
             batt_current_raw = (data[0] << 8) | data[1]
             if batt_current_raw >= 0x8000:

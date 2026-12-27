@@ -429,8 +429,9 @@ class VelotricSensor(CoordinatorEntity, SensorEntity):
         elif key == "battery_health":
             return _safe_get(data, "battery_health_percent", None)
         elif key == "charge_time_remaining":
-            secs = _safe_get(data, "charge_time_remaining_s", None)
-            return round(secs / 60.0, 1) if secs is not None else None
+            # Bike-reported minutes to full (73/02 d[6:8]); None when not
+            # charging so the entity shows "unknown" instead of a bogus 0.
+            return _safe_get(data, "charge_time_remaining_min", None)
         elif key == "battery_power":
             # v0.4.2: pack voltage × battery current (user request).
             pack_v = _safe_get(data, "pack_voltage_scaled", 0)
