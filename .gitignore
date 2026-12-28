@@ -41,5 +41,6 @@ htmlcov/
 releases/
 
 # downloaded firmware binaries (kept out of the repo)
-firmware/bin/
-firmware/scripts/
+
+# firmware modding lives in its own repo
+firmware/
