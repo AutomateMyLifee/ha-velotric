@@ -204,6 +204,17 @@ class VelotricBLEClient:
             _LOGGER.warning("RX frame: %s", bytes(data).hex().upper())
         frames = VelotricFrame.parse(bytes(data))
         for frame in frames:
+            # 0x7C is the bike's heartbeat and is EMPTY during normal
+            # operation. A non-empty payload carries an error state (e.g.
+            # [04] = "firmware file error" after a failed/interrupted OTA);
+            # that state persists across BLE disconnects and also breaks
+            # auth (0x11 payload 01) — power-cycling the bike clears it.
+            if frame.cmd == 0x7C and frame.payload:
+                _LOGGER.warning(
+                    "Bike heartbeat reports error state %s "
+                    "(persistent across reconnect; power-cycle the bike to clear)",
+                    frame.payload.hex(),
+                )
             if self._notification_callback:
                 task = asyncio.create_task(self._notification_callback(frame))
                 self._background_tasks.add(task)
@@ -253,7 +264,15 @@ class VelotricBLEClient:
         else:
             _LOGGER.debug("WRITE: %s", frame_bytes.hex())
         try:
-            await self.client.write_gatt_char(self.write_char, frame_bytes, response=True)
+            # ATT Write Command (no ATT Write-Response), matching the app
+            # exactly: in the captured session EVERY phone write is
+            # fire-and-forget and the bike never sends ATT Write-Responses.
+            # It answers Write Requests in normal mode, but stops once an
+            # OTA 0xA3 handshake arms update mode — and skipping the ATT
+            # round-trip also makes polls faster over ESPHome proxies.
+            # Lost frames are still detected: send_frame waits for the
+            # protocol-level reply.
+            await self.client.write_gatt_char(self.write_char, frame_bytes, response=False)
         except Exception as e:
             _LOGGER.info("Write failed: %s", e)
             self._connected = False
