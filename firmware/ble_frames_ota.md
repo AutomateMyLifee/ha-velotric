@@ -179,3 +179,25 @@ update. The 0x51 version-string parser uses the same map to name components.
 session from the S3 `SWMC-LC-R01-1-V013` file yields byte-identical frames —
 0x52 start, 434/434 full 0x54 chunks, 1/1 partial last chunk, 0x56 and 0x5b.
 Checksum formula `0xB0 ^ cmd ^ seq ^ payload…` verified on every frame type.
+
+
+## Model-code mapping + folder layout (2026-12-28)
+
+File naming: `SW<component>-<vendor>-<MODEL>-<ver>`. The app contains no
+marketing names (they come from the cloud API); codes identified from app
+constants (bike_setting R01/C01 branches, `isThunderOne`/`ThunderOneBle`,
+Discover refs in bledata.proto) plus our own bike:
+
+| Code | Model | Confidence |
+|---|---|---|
+| **R01** | **Tempo** — our bike | confirmed: BLE advertises "Vel R01", 0x51 reports SWDP-DT-R01-* |
+| T01 | Thunder 1 | very likely (app: ThunderOneBle, onTapThunder1; 2023 file era) |
+| D02 | Discover 2 | likely (referenced in SWDP V040 strings + app connect guide) |
+| C01 | unknown D2-gen model | app bike-setting branches |
+
+`firmware/bin/tempo_r01/` — 9 files, **the only ones for our bike**:
+SWDP display V027/V037/V040, SWUI resource pack V011, SWMC controller
+V009–V013, SWBL BMS V006.
+`firmware/bin/t01_thunder1/` — 26 files (old generation: standalone SW*-T01-*
+images + SWT01-1-V* packages + VCU_FW_V053). **Do not flash these.**
+`firmware/bin/manifest.json` — per-file sha256 with model grouping.
