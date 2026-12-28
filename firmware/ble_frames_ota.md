@@ -165,13 +165,13 @@ format RE; editing text doesn't touch this file.
 Empirically confirmed: our captured 0x52 used id 2 = MC for the controller
 update. The 0x51 version-string parser uses the same map to name components.
 
-## Tools (gitignored `scripts/`)
+## Tools (gitignored `firmware/scripts/`)
 
-- `velotric_fw_update.py` — full BLE OTA flasher: auth → `0x52 [id][CRC8][size BE32]`
+- `firmware/scripts/velotric_fw_update.py` — full BLE OTA flasher: auth → `0x52 [id][CRC8][size BE32]`
   → wait 0x53 → `0x54 [chunk# BE16][236 B]` × N (wait 0x55 per chunk, 3 retries)
   → `0x56` → `0x5b`. Auto-derives target id from the file's `SWxx` header.
   `--dry-run` prints frames without BLE.
-- `velotric_fw_patch.py` — same-length ASCII string patcher for the SWDP UI
+- `firmware/scripts/velotric_fw_patch.py` — same-length ASCII string patcher for the SWDP UI
   text (zero-pads shorter replacements, never touches the 60-byte image header),
   reports new CRC8.
 
