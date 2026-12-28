@@ -764,7 +764,8 @@ async def main():
     args = sys.argv[1:]
 
     # Check for special arguments
-    mode = 'normal'  # normal, watch, send, custom
+    mode = 'normal'  # normal, watch, send, custom, poweroff
+    poweroff_full = False
     target_mac = None
     qr_code = None
     watch_duration = 30
@@ -797,6 +798,14 @@ async def main():
             if i + 1 < len(args):
                 auth_override = args[i+1]
             i += 1
+        elif arg == '--power-off':
+            # Probe: 0x5b is the command the app sends to end an OTA
+            # (responseUpdateResult, empty payload) — the bike then powers
+            # down/reboots. Test whether it works standalone.
+            mode = 'poweroff'
+            if i + 1 < len(args) and args[i+1] == 'full':
+                poweroff_full = True  # also send 0x56 finish first, like the app
+                i += 1
         elif arg == '--custom':
             mode = 'custom'
             if i + 1 < len(args):
@@ -869,6 +878,19 @@ async def main():
                 await ble.send_custom_frame(frame_bytes)
             else:
                 print("ERROR: --custom requires raw frame hex")
+        elif mode == 'poweroff':
+            await ble.run_auth_sequence()
+            print("\n=== POWER-OFF PROBE: 0x5b (empty payload, app OTA-end cmd) ===")
+            frame5b = _build_frame_bytes(0x5b, b'')
+            print(f">>> {frame5b.hex()}")
+            if poweroff_full:
+                frame56 = _build_frame_bytes(0x56, bytes([174]))  # duration seconds, app sends 174
+                print(f">>> 0x56 finish first (duration=174): {frame56.hex()}")
+                await ble.send_frame(frame56, wait_for_response=20.0)
+            await ble.send_frame(frame5b, wait_for_response=8.0)
+            print("Sent. Watching notifications for 15s for last frames before power-off...")
+            import time as _t
+            await ble.watch_config_frames(15) if hasattr(ble, 'watch_config_frames') else await asyncio.sleep(15)
         else:
             # Normal mode
             await ble.run_auth_sequence()

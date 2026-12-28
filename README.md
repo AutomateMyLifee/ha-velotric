@@ -71,6 +71,10 @@ Settings → Devices & Services → Velotric → Configure
 - `velotric.force_update` — fetch fresh data immediately
 - `velotric.send_query` — send a specific query (battery, riding, charge, firmware)
 
+## Related
+
+- [velotric-firmware](https://github.com/AutomateMyLifee/velotric-firmware) — firmware research for the same bike: the BLE OTA protocol, stock firmware binaries, and display modding notes
+
 ## License
 
 GPL v3
