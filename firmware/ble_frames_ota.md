@@ -155,3 +155,27 @@ format RE; editing text doesn't touch this file.
   bootloader's recovery/OTA — but unverified.
 - `SWMC-LC-R01-1-V013` S3 file + capture = ground-truth reference pair for building
   and testing the update script offline.
+
+
+## Target IDs (from app const map, blutter `pp+0x18210`) — 2026-12-28
+
+`Map<int, String>(8)`: **1=DP** (Display), **2=MC** (Motor Controller),
+**3=BL** (BMS), 4=PB, 5=LK (unknown — lock?), **6=BE** (Bluetooth),
+**7=UI** (UI Display), **8=FM** (Firmware Manager).
+Empirically confirmed: our captured 0x52 used id 2 = MC for the controller
+update. The 0x51 version-string parser uses the same map to name components.
+
+## Tools (gitignored `scripts/`)
+
+- `velotric_fw_update.py` — full BLE OTA flasher: auth → `0x52 [id][CRC8][size BE32]`
+  → wait 0x53 → `0x54 [chunk# BE16][236 B]` × N (wait 0x55 per chunk, 3 retries)
+  → `0x56` → `0x5b`. Auto-derives target id from the file's `SWxx` header.
+  `--dry-run` prints frames without BLE.
+- `velotric_fw_patch.py` — same-length ASCII string patcher for the SWDP UI
+  text (zero-pads shorter replacements, never touches the 60-byte image header),
+  reports new CRC8.
+
+**Validation against ground truth (offline):** regenerating the entire captured
+session from the S3 `SWMC-LC-R01-1-V013` file yields byte-identical frames —
+0x52 start, 434/434 full 0x54 chunks, 1/1 partial last chunk, 0x56 and 0x5b.
+Checksum formula `0xB0 ^ cmd ^ seq ^ payload…` verified on every frame type.
