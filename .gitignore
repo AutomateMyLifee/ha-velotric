@@ -40,7 +40,4 @@ htmlcov/
 # Release builds
 releases/
 
-# downloaded firmware binaries (kept out of the repo)
-
-# firmware modding lives in its own repo
-firmware/
+# firmware modding lives in ../velotric-firmware (separate repo)
